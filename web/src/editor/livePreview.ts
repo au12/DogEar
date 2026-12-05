@@ -1,5 +1,5 @@
 import { syntaxTree } from '@codemirror/language';
-import type { EditorState, Range } from '@codemirror/state';
+import { type EditorState, type Range, StateEffect, StateField } from '@codemirror/state';
 import { Decoration, type DecorationSet, EditorView, ViewPlugin, type ViewUpdate, WidgetType } from '@codemirror/view';
 import type { SyntaxNodeRef } from '@lezer/common';
 
@@ -87,6 +87,43 @@ class ImageWidget extends WidgetType {
   }
   get estimatedHeight() {
     return 200;
+  }
+}
+
+/** Typeset math. Clicking it puts the cursor in its source. */
+class MathWidget extends WidgetType {
+  constructor(
+    readonly tex: string,
+    readonly display: boolean,
+  ) {
+    super();
+  }
+  eq(other: MathWidget) {
+    return other.tex === this.tex && other.display === this.display;
+  }
+  toDOM(view: EditorView) {
+    const el = document.createElement(this.display ? 'div' : 'span');
+    el.className = `cm-math ${this.display ? 'cm-math-display' : 'cm-math-inline'}`;
+    el.textContent = this.tex;
+    el.setAttribute('aria-label', `Math: ${this.tex}`);
+    void import('../lib/katex').then(({ typesetInto }) => {
+      typesetInto(el, this.tex, this.display);
+      view.requestMeasure();
+    });
+    el.addEventListener('mousedown', (e) => {
+      if ((e as MouseEvent).button !== 0) return;
+      e.preventDefault();
+      const pos = view.posAtDOM(el);
+      view.dispatch({ selection: { anchor: Math.min(view.state.doc.length, pos + (this.display ? 2 : 1)) } });
+      view.focus();
+    });
+    return el;
+  }
+  ignoreEvent() {
+    return true;
+  }
+  get estimatedHeight() {
+    return this.display ? 52 : -1;
   }
 }
 
@@ -186,6 +223,24 @@ function build(view: EditorView, opts: PreviewOptions): { decorations: Decoratio
             decos.push(hide.range(start, end));
             return;
           }
+          case 'InlineMath': {
+            if (touches(active, state, node.from, node.to)) return false;
+            const marks = node.node.getChildren('MathMark');
+            if (marks.length < 2) return false;
+            const display = marks[0].to - marks[0].from === 2;
+            const tex = state.sliceDoc(marks[0].to, marks[1].from).trim();
+            decos.push(Decoration.replace({ widget: new MathWidget(tex, display) }).range(node.from, node.to));
+            return false;
+          }
+          case 'BlockMath': {
+            const [a, b] = nodeLines(state, node.from, node.to);
+            for (let i = a; i <= b; i++) decos.push(line(`cm-math-src${i === a ? ' cm-math-src-start' : ''}${i === b ? ' cm-math-src-end' : ''}`).range(state.doc.line(i).from));
+            return false;
+          }
+          case 'Highlight':
+            decos.push(Decoration.mark({ class: 'cm-highlight' }).range(node.from, node.to));
+            return;
+          case 'HighlightMark':
           case 'EmphasisMark':
           case 'StrikethroughMark':
             if (!touches(active, state, node.from, node.to)) decos.push(hide.range(node.from, node.to));
@@ -391,3 +446,55 @@ export const refs = ViewPlugin.fromClass(
   },
   { decorations: (v) => v.decorations },
 );
+
+// ---------------------------------------------------------------- display math
+
+const setFocus = StateEffect.define<boolean>();
+
+interface MathBlocks {
+  focused: boolean;
+  decorations: DecorationSet;
+}
+
+function buildMathBlocks(state: EditorState, focused: boolean): DecorationSet {
+  const decos: Range<Decoration>[] = [];
+  const sel = state.selection;
+  const fmEnd = frontMatterEnd(state);
+  const fmTo = fmEnd > 0 ? state.doc.line(fmEnd).to : -1;
+  syntaxTree(state).iterate({
+    enter: (node) => {
+      if (node.name !== 'BlockMath') return;
+      if (node.from <= fmTo) return false;
+      const marks = node.node.getChildren('MathMark');
+      if (marks.length < 2) return false;
+      const from = state.doc.lineAt(node.from).from;
+      const to = state.doc.lineAt(node.to).to;
+      if (focused && sel.ranges.some((r) => r.to >= from && r.from <= to)) return false;
+      let tex = state.sliceDoc(marks[0].to, marks[marks.length - 1].from);
+      let quoted = false;
+      for (let p = node.node.parent; p; p = p.parent) if (p.name === 'Blockquote') quoted = true;
+      if (quoted) tex = tex.replace(/^[ \t]*(?:>[ \t]?)+/gm, '');
+      decos.push(Decoration.replace({ widget: new MathWidget(tex.trim(), true), block: true }).range(from, to));
+      return false;
+    },
+  });
+  return Decoration.set(decos, true);
+}
+
+/** `$$ … $$` blocks show typeset unless the cursor is in them. (Block widgets need a state field.) */
+export const mathBlocks = StateField.define<MathBlocks>({
+  create: (state) => ({ focused: false, decorations: buildMathBlocks(state, false) }),
+  update(value, tr) {
+    let focused = value.focused;
+    for (const e of tr.effects) if (e.is(setFocus)) focused = e.value;
+    if (focused !== value.focused || tr.docChanged || tr.selection || syntaxTree(tr.state) !== syntaxTree(tr.startState)) {
+      return { focused, decorations: buildMathBlocks(tr.state, focused) };
+    }
+    return value;
+  },
+  provide: (f) => [
+    EditorView.decorations.from(f, (v) => v.decorations),
+    EditorView.atomicRanges.of((view) => view.state.field(f).decorations),
+    EditorView.focusChangeEffect.of((_state, focusing) => setFocus.of(focusing)),
+  ],
+});

@@ -5,8 +5,8 @@
 <h1 align="center">DogEar</h1>
 
 <p align="center">
-  Notes you keep as plain Markdown files, and can write together in real time.<br>
-  Self-hosted in one container. Made for Unraid, safe behind a reverse proxy.
+  Notes you write like in a word processor, keep as plain Markdown files, and can write together in real time.<br>
+  Self-hosted in one container, with an Android app. Made for Unraid, safe behind a reverse proxy.
 </p>
 
 <p align="center">
@@ -17,6 +17,9 @@
 
 ## Why DogEar
 
+- **No Markdown to type.** Write the way you would in Evernote: a toolbar (on a phone, a bar above the keyboard) for bold, headings, checklists, lists, quotes, links, tables, pictures and formulas, and what you see is the note. It's saved as plain Markdown, and what the editor has no button for (HTML, front matter and the like) is kept exactly as it was written. If you'd rather type Markdown, **Edit as Markdown** in a note's menu switches to a Markdown editor (on that device, until you switch back).
+- **Math.** Write formulas in LaTeX, `$…$` inside a line or `$$…$$` on their own, and see them typeset as you write, in the reading view and on the phone. The formula editor has keys for fractions, roots, powers and Greek letters. Joplin notes with math come across as they are.
+- **An Android app.** A native app that keeps your notes on the phone for offline use, with the same editor and live editing. See [Android app](#android-app).
 - **Your notes are files.** Every note is a Markdown file named after its title, in a folder for its notebook: `notes/adam/Work/Quote checklist.md`. Open them in any editor, over SMB, in VS Code or Obsidian, and DogEar picks up the change, even in a note someone has open. Your notes never live in a database, so a corrupt database can't take them with it.
 - **Write together, live.** Share a notebook and you both type in the same note at the same time, with each other's cursor and name, like Google Docs. Edits are merged character by character, so nobody's typing is lost and there are no conflict copies.
 - **Offline, both ways.** Install DogEar as an app on your phone or computer. Your notes stay on the device: edit with no signal, and everything syncs in both directions when you're back, merged with whatever changed meanwhile.
@@ -33,8 +36,8 @@
 | Search titles and text | Version history, with what changed |
 | ![Editing offline](docs/screenshots/desktop-offline.jpg) | ![Dark mode](docs/screenshots/desktop-dark.jpg) |
 | Offline: kept on the device, sent when you're back | Dark mode |
-| ![People and security](docs/screenshots/desktop-people.jpg) | ![Sign in](docs/screenshots/desktop-signin.jpg) |
-| People, invites and two-step sign-in | Sign in |
+| ![A note with formulas](docs/screenshots/desktop-math.jpg) | ![People and security](docs/screenshots/desktop-people.jpg) |
+| Formulas in LaTeX, typeset as you write | People, invites and two-step sign-in |
 
 <p align="center">
   <img src="docs/screenshots/mobile-list.jpg" width="19%" alt="All notes on a phone">
@@ -51,14 +54,16 @@ DogEar was written to replace Joplin for a household. Here's the honest comparis
 | | DogEar | Joplin |
 |---|---|---|
 | Where notes live | `.md` files named after their titles, in a folder per notebook | A database; files only when you export |
+| Writing | A rich-text editor (no Markdown needed), or a Markdown editor | A Markdown editor with a preview, or a rich-text editor |
+| Math | LaTeX, typeset as you write | LaTeX, in the preview |
 | Two people in one note | Live, with cursors, like Google Docs | Shared notebooks sync, but edits made at the same time become conflict copies |
 | Editing files outside the app | Yes, and the change shows up in the app | Only through an export and import |
-| Offline | Installed web app keeps your notes on the device | Native apps, fully offline |
-| Apps | Web app you install from the browser (phone and desktop) | Native apps for Windows, macOS, Linux, Android and iOS |
+| Offline | The Android app and the installed web app keep your notes on the device | Native apps, fully offline |
+| Apps | An Android app, and a web app you install from the browser (phone and desktop) | Native apps for Windows, macOS, Linux, Android and iOS |
 | End-to-end encryption | No: the server reads plain files, which is the point | Yes |
 | Web clipper, plugins | No | Yes |
 
-If you depend on end-to-end encryption, the web clipper or plugins, stay with Joplin. If you want your notes as ordinary files and want to write in the same note with someone else, that's what DogEar is for.
+If you depend on end-to-end encryption, the web clipper, plugins or a native app for the iPhone or the desktop, stay with Joplin. If you want your notes as ordinary files and want to write in the same note with someone else, that's what DogEar is for.
 
 ## Install
 
@@ -114,6 +119,26 @@ DogEar is meant to be reached over HTTPS through a proxy. In **Nginx Proxy Manag
 DogEar believes the client address your proxy reports (for rate limiting and the activity log) only when the proxy is on a private network, which covers a proxy on the same Unraid server or LAN. If yours isn't, list its address in `DOGEAR_TRUSTED_PROXIES`.
 
 Other proxies work the same way. Caddy needs nothing more than `reverse_proxy <server>:3643`. With plain nginx, pass the `Upgrade` and `Connection` headers for WebSockets and raise `client_max_body_size` to your largest attachment.
+
+## Android app
+
+On your phone, download `DogEar-<version>.apk` from the [latest release](https://github.com/au12/DogEar/releases/latest) and open it; Android asks once to allow installing apps from your browser. Sign in with your server's address, the one you use in the browser: `https://notes.example.com`, or `http://192.168.1.10:3643` at home. To update, install the newer APK over it.
+
+- Your notes are kept on the phone, so they open and can be written in with no signal. Changes sync both ways when you're back, merged with whatever changed meanwhile. (Settings can keep only the notes you've opened instead.)
+- The same editor as the web app, with a formatting bar above the keyboard: checklists, lists, links, pictures and formulas, text styles under **T**, and tables, dividers, code, quotes and links to other notes under **+**.
+- Write in a note at the same time as someone else, with their cursor.
+- Pictures from the phone, scaled to a sensible size before they're uploaded.
+- Share text or a link from any app to make a note of it, or long-press the app icon for **New note**.
+- Notebooks, dog-ears, search (on the phone when you're offline), the trash, dark mode and three text sizes.
+
+If your server asks everyone to use two-step sign-in, set it up on the web first; after that the app asks for the code. Building the app yourself, and signing it: [android/README.md](android/README.md).
+
+<p align="center">
+  <img src="docs/screenshots/android-editor-math.jpg" width="24%" alt="The Diffraction limit note on a phone, with its formulas typeset">
+  <img src="docs/screenshots/android-editor-formula.jpg" width="24%" alt="Editing a formula on a phone, with keys for fractions, roots and symbols">
+  <img src="docs/screenshots/android-editor-toolbar.jpg" width="24%" alt="Writing a checklist on a phone, with the formatting bar and text styles above the keyboard">
+  <img src="docs/screenshots/android-editor-dark.jpg" width="24%" alt="A note with a table and code in dark mode on a phone">
+</p>
 
 ## Moving from Joplin
 
@@ -214,10 +239,13 @@ If you ever lose the app data folder, your notes are untouched. Create the accou
 | `N` or `Ctrl Alt N` | New note |
 | `/` | Search |
 | `Ctrl B` / `Ctrl I` / `Ctrl E` | Bold, italic, code |
-| `Ctrl Shift X` | Strikethrough |
+| `Ctrl Shift X` / `Ctrl Shift H` | Strikethrough, highlight |
+| `Ctrl Shift M` | Formula |
 | `Ctrl Enter` | Tick or untick a checkbox |
-| `Ctrl Alt H` | Cycle heading level |
+| `Ctrl Shift 9` / `8` / `7` | Checklist, bulleted list, numbered list (rich-text editor) |
+| `Ctrl Alt 1` / `2` / `3`, `Ctrl Alt 0` | Title, heading, subheading, back to text (rich-text editor; in the Markdown editor, `Ctrl Alt H` cycles headings) |
 | `Tab` / `Shift Tab` | Indent or outdent a list item |
+| `Ctrl Z` / `Ctrl Shift Z` | Undo, redo |
 
 On a Mac, use `⌘` for `Ctrl`.
 
@@ -227,14 +255,17 @@ On a Mac, use `⌘` for `Ctrl`.
 npm ci --ignore-scripts
 npm run dev:server   # the server on :3643, with notes and data in ./data
 npm run dev          # the web app with hot reload on :5173
-npm test             # server tests
+npm test             # server and editor tests, including the editor fuzz tests
 npm run typecheck
 npm run build        # what the Docker image runs
+npm run build:mobile # the note editor for the Android app (see android/README.md)
 ```
 
-The server is Node 22 with Fastify, Hocuspocus and Yjs for live editing, and SQLite through better-sqlite3. The web app is Preact with CodeMirror 6. `scripts/demo-notes.sh` writes the demo library used for the screenshots.
+The server is Node 22 with Fastify, Hocuspocus and Yjs for live editing, and SQLite through better-sqlite3. The web app is Preact, with ProseMirror for the rich-text editor and CodeMirror 6 for the Markdown one; formulas are typeset with KaTeX. The Android app is Kotlin and Jetpack Compose, with the same rich-text editor in a WebView. `scripts/demo-notes.sh` writes the demo library used for the screenshots.
 
-Every push to `main` publishes `ghcr.io/au12/dogear:latest`. Changing the number in `VERSION` publishes that version's tags and a GitHub release.
+The rich-text editor never owns the note: the Markdown is the note, and the editor shows it, changes only the blocks you edit, and writes everything else back as it was. Its tests are mostly generated: random Markdown is opened, edited with random keystrokes and commands while random edits arrive from someone else, and after every step what's on screen has to match what the saved Markdown would show when opened again. `FUZZ_RUNS=2000 npm test` runs more of them.
+
+Every push to `main` publishes `ghcr.io/au12/dogear:latest` and builds the Android app, which is also tested on an emulated phone against a real server (the screenshots it takes are on the [`screenshots`](https://github.com/au12/DogEar/tree/screenshots) branch). Changing the number in `VERSION` publishes that version's tags and a GitHub release with the APK attached.
 
 ## License
 

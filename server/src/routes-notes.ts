@@ -41,7 +41,7 @@ export async function registerNoteRoutes(app: FastifyInstance, deps: AppDeps): P
 
   app.post('/api/ysync', { bodyLimit: 32 * 1024 * 1024 }, async (req) => {
     const { user } = requireUser(req);
-    const b = (req.body ?? {}) as { items?: Array<{ id: string; sv?: string; update?: string }> };
+    const b = (req.body ?? {}) as { items?: Array<{ id: string; sv?: string; update?: string; full?: boolean }> };
     if (!Array.isArray(b.items)) throw new HttpError(400, 'items required');
     return { items: await collab.ysync(user.id, b.items) };
   });

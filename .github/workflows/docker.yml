@@ -1,8 +1,9 @@
 name: Build and publish
 
-# Every push to main publishes :latest. A release is cut by changing the number
-# in the VERSION file: the first push whose version has no git tag yet also
-# publishes the versioned image tags and creates the GitHub release and tag.
+# Every push to main publishes :latest and builds the Android app. A release is cut
+# by changing the number in the VERSION file: the first push whose version has no
+# git tag yet also publishes the versioned image tags and creates the GitHub release
+# and tag, with the Android app (DogEar-<version>.apk) attached.
 on:
   push:
     branches: [main]
@@ -86,16 +87,154 @@ jobs:
           cache-from: type=gha
           cache-to: type=gha,mode=max
 
+  android:
+    needs: test
+    runs-on: ubuntu-latest
+    outputs:
+      signed: ${{ steps.key.outputs.signed }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - name: Build the note editor
+        run: |
+          npm ci --no-audit --no-fund --ignore-scripts
+          npm run build:mobile
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 21
+      - uses: android-actions/setup-android@v3
+        with:
+          packages: platforms;android-36 build-tools;36.0.0
+      - uses: gradle/actions/setup-gradle@v4
+      - name: Signing key
+        id: key
+        env:
+          KEYSTORE_B64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+        run: |
+          if [ -n "$KEYSTORE_B64" ]; then
+            echo "$KEYSTORE_B64" | base64 -d > "$RUNNER_TEMP/release.jks"
+            echo "DOGEAR_KEYSTORE=$RUNNER_TEMP/release.jks" >> "$GITHUB_ENV"
+            echo "signed=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "::warning::No ANDROID_KEYSTORE_BASE64 secret: the APK is signed with the development key (see android/README.md)."
+            echo "signed=false" >> "$GITHUB_OUTPUT"
+          fi
+      - name: Test and build
+        working-directory: android
+        env:
+          DOGEAR_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          DOGEAR_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          DOGEAR_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+        run: ./gradlew --no-daemon testDebugUnitTest assembleRelease
+      - name: Name the APK
+        run: cp android/app/build/outputs/apk/release/app-release.apk "DogEar-${{ needs.test.outputs.version }}.apk"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: android-apk
+          path: DogEar-*.apk
+          retention-days: 30
+
+  # The app on an emulated phone against a real server: a scripted sign-in, read, write
+  # and sync, then a few thousand random taps and swipes (crashes and hangs fail it).
+  android-device:
+    needs: test
+    runs-on: ubuntu-latest
+    timeout-minutes: 50
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - name: Build the server and the note editor
+        run: |
+          npm ci --no-audit --no-fund
+          npm run build
+          npm run build:mobile
+      - name: Start a server with the demo notes
+        run: |
+          mkdir -p ci-data/config ci-data/notes
+          sh scripts/demo-notes.sh ci-data/notes
+          DOGEAR_CONFIG=$PWD/ci-data/config DOGEAR_NOTES=$PWD/ci-data/notes DOGEAR_ADMIN_USER=alex DOGEAR_ADMIN_PASSWORD=correct-horse-battery \
+            nohup node server/dist/index.js > server.log 2>&1 &
+          for i in $(seq 1 60); do curl -sf http://localhost:3643/healthz && break; sleep 1; done
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 21
+      - uses: android-actions/setup-android@v3
+        with:
+          packages: platforms;android-36 build-tools;36.0.0
+      - uses: gradle/actions/setup-gradle@v4
+      - name: Build the app and its tests
+        working-directory: android
+        run: ./gradlew --no-daemon assembleDebug assembleDebugAndroidTest
+      - name: Let the emulator use KVM
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+      - uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 34
+          arch: x86_64
+          target: google_apis
+          profile: pixel_6
+          disable-animations: true
+          emulator-options: -no-snapshot -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim
+          working-directory: android
+          script: |
+            ./gradlew --no-daemon connectedDebugAndroidTest -Pandroid.testInstrumentationRunnerArguments.server=http://10.0.2.2:3643 -Pandroid.injected.androidTest.leaveApksInstalledAfterRun=true
+            adb pull /sdcard/Android/data/io.github.au12.dogear/files/shots ../shots || true
+            adb shell monkey -p io.github.au12.dogear --pct-syskeys 0 --pct-appswitch 2 --throttle 150 -s 20261205 -v 3000 > monkey.log 2>&1 || true
+            adb logcat -d > logcat.txt || true
+            if grep -E "// CRASH|// NOT RESPONDING|ANR in io.github" monkey.log; then echo "::error::The app crashed or hung under random input (monkey.log)"; exit 1; fi
+      - name: Publish the screenshots (branch "screenshots", used by the README)
+        if: github.ref == 'refs/heads/main' && github.event_name == 'push' && hashFiles('shots/*.png') != ''
+        run: |
+          cd shots
+          git init -q -b screenshots
+          git config user.name "github-actions[bot]"
+          git config user.email "41898499+github-actions[bot]@users.noreply.github.com"
+          git add *.png
+          git commit -qm "Screenshots of the Android app at ${GITHUB_SHA::7}"
+          git push -qf "https://x-access-token:${{ secrets.GITHUB_TOKEN }}@github.com/${GITHUB_REPOSITORY}.git" screenshots
+      - if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: android-device-logs
+          path: |
+            server.log
+            shots/
+            android/monkey.log
+            android/logcat.txt
+            android/app/build/reports/androidTests/
+          retention-days: 14
+
   release:
-    needs: [test, image]
+    needs: [test, image, android]
     if: needs.test.outputs.release == 'true'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: android-apk
+      - name: Release notes
+        run: |
+          cp docs/release-notes.md "$RUNNER_TEMP/notes.md"
+          if [ "${{ needs.android.outputs.signed }}" != "true" ]; then
+            printf '\n> The APK in this release is signed with the public development key in the repository, because no release key was set up (see android/README.md). Install it only from this page.\n' >> "$RUNNER_TEMP/notes.md"
+          fi
       - uses: softprops/action-gh-release@v2
         with:
           tag_name: v${{ needs.test.outputs.version }}
           target_commitish: ${{ github.sha }}
           name: DogEar ${{ needs.test.outputs.version }}
           generate_release_notes: true
-          body_path: docs/release-notes.md
+          body_path: ${{ runner.temp }}/notes.md
+          files: DogEar-*.apk

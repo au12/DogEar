@@ -295,21 +295,32 @@ export class Collab {
    * Background sync for offline copies: applies each client's changes (if allowed) and
    * returns what the client is missing, relative to its state vector.
    */
-  async ysync(userId: number, items: Array<{ id: string; sv?: string; update?: string }>) {
-    const out: Array<{ id: string; update?: string; rev?: number; error?: string }> = [];
+  /**
+   * Offline sync of note text. Each item sends what the device has (`update`) and what it
+   * knows (`sv`), and gets back what it's missing. `full` asks for the whole state and the
+   * current text instead (the Android app keeps whole states and doesn't merge them itself).
+   */
+  async ysync(userId: number, items: Array<{ id: string; sv?: string; update?: string; full?: boolean }>) {
+    const out: Array<{ id: string; update?: string; rev?: number; text?: string; error?: string }> = [];
     for (const it of items.slice(0, 100)) {
       try {
         if (typeof it.id !== 'string') throw new HttpError(400, 'bad id');
         const { note, access } = this.store.requireNote(userId, it.id, 'read');
         const writable = access !== 'read';
-        const sv = it.sv ? Buffer.from(it.sv, 'base64') : undefined;
+        const full = it.full === true;
+        const sv = it.sv && !full ? Buffer.from(it.sv, 'base64') : undefined;
         const update = it.update && writable ? Buffer.from(it.update, 'base64') : null;
         const row = this.getState(it.id);
         if (!update && row && row.text_hash === note.hash && !this.liveDoc(it.id)) {
           const tmp = new Y.Doc();
           try {
             Y.applyUpdate(tmp, row.state);
-            out.push({ id: it.id, update: Buffer.from(Y.encodeStateAsUpdate(tmp, sv)).toString('base64'), rev: note.rev });
+            out.push({
+              id: it.id,
+              update: Buffer.from(Y.encodeStateAsUpdate(tmp, sv)).toString('base64'),
+              rev: note.rev,
+              ...(full ? { text: tmp.getText(TEXT_FIELD).toString() } : {}),
+            });
           } finally {
             tmp.destroy();
           }
@@ -317,13 +328,15 @@ export class Collab {
         }
         const conn = await this.hocuspocus.openDirectConnection(docName(it.id), { userId });
         let diffOut: Uint8Array;
+        let text: string | undefined;
         try {
           if (update) await conn.transact((doc) => Y.applyUpdate(doc, update));
           diffOut = Y.encodeStateAsUpdate(conn.document!, sv);
+          if (full) text = conn.document!.getText(TEXT_FIELD).toString();
         } finally {
           await conn.disconnect();
         }
-        out.push({ id: it.id, update: Buffer.from(diffOut).toString('base64'), rev: this.store.note(it.id)?.rev });
+        out.push({ id: it.id, update: Buffer.from(diffOut).toString('base64'), rev: this.store.note(it.id)?.rev, ...(full ? { text } : {}) });
       } catch (err) {
         const code = (err as HttpError).statusCode;
         out.push({ id: it.id, error: code === 404 ? 'gone' : code === 403 ? 'forbidden' : code === 400 ? 'bad-request' : 'error' });

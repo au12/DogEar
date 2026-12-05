@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- DogEar servers usually sit behind HTTPS. Plain http is allowed for servers on a home
+     network (an Unraid box at 192.168.x.x:3643); the app says so when signing in. -->
+<network-security-config>
+    <base-config cleartextTrafficPermitted="true">
+        <trust-anchors>
+            <certificates src="system" />
+            <certificates src="user" />
+        </trust-anchors>
+    </base-config>
+</network-security-config>

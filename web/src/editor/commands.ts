@@ -161,3 +161,23 @@ export function undo(view: EditorView): boolean {
 export function redo(view: EditorView): boolean {
   return yUndoManagerKeymap.find((k) => k.key === 'Mod-Shift-z')?.run?.(view) ?? false;
 }
+
+/** Math: wraps a selection in $ … $, or starts a $$ block on a line of its own. */
+export function insertMath(view: EditorView): boolean {
+  if (view.state.readOnly) return false;
+  const { state } = view;
+  const sel = state.selection.main;
+  if (!sel.empty && !state.sliceDoc(sel.from, sel.to).includes('\n')) return toggleWrap(view, '$');
+  const line = state.doc.lineAt(sel.head);
+  const blank = line.text.trim() === '';
+  const at = blank ? line.from : line.to;
+  const insert = blank ? '$$\n\n$$' : '\n$$\n\n$$';
+  view.dispatch({
+    changes: { from: at, to: blank ? line.to : at, insert },
+    selection: { anchor: at + (blank ? 3 : 4) },
+    scrollIntoView: true,
+    userEvent: 'input.format',
+  });
+  view.focus();
+  return true;
+}

@@ -1,5 +1,14 @@
 # Changelog
 
+## 1.2.0 (2026-12-05)
+
+- A rich-text editor, now the default on the web: write the way you would in Evernote, with a toolbar (on a phone, a bar above the keyboard) for text styles, bold, italic, strikethrough, highlight, code, checklists, lists, quotes, code blocks, links, links to other notes, tables, dividers, pictures and formulas. Notes are still plain Markdown: only the blocks you edit are rewritten, and everything else stays exactly as it was. **Edit as Markdown** in a note's menu switches to the Markdown editor (and back).
+- Math: `$…$` and `$$…$$` formulas in LaTeX are typeset with KaTeX in both editors, the reading view and the Android app, with a formula editor that has one-tap keys for fractions, roots, powers and symbols. Note previews in the list show formulas as readable text, and `#` or brackets inside a formula are no longer taken for tags and links.
+- An Android app (Android 8 and newer), attached to each release as `DogEar-<version>.apk`: notes kept on the phone for offline use and synced both ways, the same editor, live editing, pictures, search, the trash, dark mode, sharing into DogEar from other apps and a New note shortcut.
+- The Markdown editor gets a highlight button and a math button (`Ctrl Shift M`).
+- `==highlights==` follow Joplin's rules: `==a == b==` is one highlight, and an escaped `\==` never closes one.
+- CI builds the APK on every push and attaches it to releases, and runs the app on an emulated phone against a real server.
+
 ## 1.1.0 (2026-12-05)
 
 - Converts Joplin's own format by itself. Drop a `.jex` export or a copy of a Joplin sync folder (file system, WebDAV, Nextcloud) into your notes folder, and each note becomes a file named after its title, in a folder for its notebook. Attachments keep their names, links between notes and to attachments are rewritten, and tags, to-do status and dates are kept. The original files are moved into a hidden `.joplin-import` folder.

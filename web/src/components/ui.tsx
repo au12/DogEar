@@ -149,22 +149,29 @@ export interface MenuItem {
   divider?: boolean;
 }
 
-const openMenu = signal<{ items: MenuItem[]; x: number; y: number; anchor?: HTMLElement } | null>(null);
+const openMenu = signal<{ items: MenuItem[]; x: number; y: number; anchor?: HTMLElement; alignLeft?: boolean } | null>(null);
 
-export function showMenu(e: MouseEvent | { currentTarget: EventTarget | null; clientX?: number; clientY?: number }, items: MenuItem[]): void {
+/** Opens a menu under the button that was clicked: right-aligned to it, or left-aligned with alignLeft. */
+export function showMenu(
+  e: MouseEvent | { currentTarget: EventTarget | null; clientX?: number; clientY?: number },
+  items: MenuItem[],
+  opts: { alignLeft?: boolean } = {},
+): void {
   const el = (e.currentTarget as HTMLElement | null) ?? undefined;
   let x = 0;
   let y = 0;
+  let alignLeft = false;
   if (el && !('button' in e && (e as MouseEvent).type === 'contextmenu')) {
     const r = el.getBoundingClientRect();
-    x = r.right;
+    alignLeft = !!opts.alignLeft;
+    x = alignLeft ? r.left : r.right;
     y = r.bottom + 4;
   } else {
     x = (e as MouseEvent).clientX;
     y = (e as MouseEvent).clientY;
   }
   el?.setAttribute('aria-expanded', 'true');
-  openMenu.value = { items: items.filter((i) => !i.hidden), x, y, anchor: el };
+  openMenu.value = { items: items.filter((i) => !i.hidden), x, y, anchor: el, alignLeft };
 }
 
 export function MenuHost() {
@@ -174,7 +181,7 @@ export function MenuHost() {
   useLayoutEffect(() => {
     if (!m || !ref.current) return;
     const r = ref.current.getBoundingClientRect();
-    const left = Math.max(8, Math.min(m.x - r.width, window.innerWidth - r.width - 8));
+    const left = Math.max(8, Math.min(m.alignLeft ? m.x : m.x - r.width, window.innerWidth - r.width - 8));
     const top = m.y + r.height > window.innerHeight - 8 ? Math.max(8, m.y - r.height - 40) : m.y;
     setPos({ left, top });
     (ref.current.querySelector('button') as HTMLButtonElement | null)?.focus();

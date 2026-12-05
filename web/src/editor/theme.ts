@@ -44,6 +44,14 @@ export const editorTheme = EditorView.theme({
 
   '.cm-quote': { borderLeft: '3px solid var(--rule-strong)', paddingLeft: '14px !important', color: 'var(--ink-2)' },
   '.cm-hr-line': { position: 'relative' },
+  '.cm-highlight': { backgroundColor: 'var(--mark)', borderRadius: '2px', padding: '0 1px' },
+  '.cm-math': { cursor: 'pointer' },
+  '.cm-math-inline': { padding: '0 1px' },
+  '.cm-math-display': { display: 'block', textAlign: 'center', padding: '4px 0', overflowX: 'auto', overflowY: 'hidden' },
+  '.cm-math.math-error': { color: 'var(--danger)', fontFamily: 'var(--mono)', fontSize: '0.86em' },
+  '.cm-math-src': { fontFamily: 'var(--mono)', fontSize: '0.88em', backgroundColor: 'var(--code-bg)', padding: '0 14px !important' },
+  '.cm-math-src-start': { borderTopLeftRadius: '8px', borderTopRightRadius: '8px', paddingTop: '4px !important' },
+  '.cm-math-src-end': { borderBottomLeftRadius: '8px', borderBottomRightRadius: '8px', paddingBottom: '4px !important' },
   '.cm-rule': { display: 'inline-block', width: '100%', height: '1px', verticalAlign: 'middle', backgroundColor: 'var(--rule-strong)' },
   '.cm-bullet': { display: 'inline-block', width: '1ch', color: 'var(--pencil)', fontWeight: '700' },
 

@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- New note: a page with a plus, for the launcher shortcut. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="48dp"
+    android:height="48dp"
+    android:viewportWidth="48"
+    android:viewportHeight="48">
+    <path android:fillColor="#1D2230" android:pathData="M24,0A24,24 0,1 1,24 48A24,24 0,1 1,24 0Z" />
+    <path android:fillColor="#FDFDFC" android:pathData="M16,11h9l8,6v18a2,2 0,0 1,-2 2H16a2,2 0,0 1,-2 -2V13a2,2 0,0 1,2 -2Z" />
+    <path android:fillColor="#C2410C" android:pathData="M25,11 L33,17 L27.6,19.2Z" />
+    <path android:fillColor="#1D2230" android:pathData="M22.6,22h2.8v4.6H30v2.8h-4.6V34h-2.8v-4.6H18v-2.8h4.6Z" />
+</vector>

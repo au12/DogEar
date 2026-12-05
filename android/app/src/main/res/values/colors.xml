@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <color name="ink">#1D2230</color>
+    <color name="paper">#FDFDFC</color>
+    <color name="fold">#C2410C</color>
+    <color name="night_paper">#1D2027</color>
+</resources>

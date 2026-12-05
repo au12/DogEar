@@ -11,3 +11,6 @@ branding
 !README.md
 coverage
 .DS_Store
+android
+mobile
+vite.mobile.config.ts

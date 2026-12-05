@@ -22,7 +22,7 @@ function serviceWorker(): Plugin {
       if (entry) walk(entry.fileName);
       const files = Object.keys(bundle)
         .filter((f) => !f.endsWith('.map') && f !== 'index.html')
-        .filter((f) => keep.has(f) || /\.(css|woff2)$/.test(f) || /markdown/.test(f))
+        .filter((f) => keep.has(f) || /\.(css|woff2)$/.test(f) || /markdown|katex/.test(f))
         .map((f) => `/${f}`);
       const publicDir = path.resolve(__dirname, 'web/public');
       const extra = ['/manifest.webmanifest', '/favicon.svg', '/icons/icon-192.png', '/icons/icon-512.png', '/icons/apple-touch-icon.png'].filter((f) =>

@@ -1,31 +1,11 @@
-import MarkdownIt, { type StateCore, type StateInline } from 'markdown-it';
+import MarkdownIt, { type StateCore } from 'markdown-it';
 import DOMPurify from 'dompurify';
 
-const md = new MarkdownIt({ html: true, linkify: true, typographer: false, breaks: false });
+import { highlightPlugin, mathPlugin, wikiLinkPlugin } from './mdplugins';
 
-// [[Note title]], [[Note title|label]], [[Note title#Heading]]
-md.inline.ruler.before('link', 'wikilink', (state: StateInline, silent: boolean) => {
-  const src = state.src;
-  const start = state.pos;
-  if (src.charCodeAt(start) !== 0x5b || src.charCodeAt(start + 1) !== 0x5b) return false;
-  const end = src.indexOf(']]', start + 2);
-  if (end < 0) return false;
-  const inner = src.slice(start + 2, end);
-  if (!inner || /[[\]\n]/.test(inner)) return false;
-  if (!silent) {
-    const [targetPart, alias] = inner.split('|');
-    const target = targetPart.split('#')[0].trim();
-    const open = state.push('wikilink_open', 'a', 1);
-    open.attrSet('data-wiki', target);
-    open.attrSet('href', '#');
-    open.attrSet('class', 'wikilink');
-    const text = state.push('text', '', 0);
-    text.content = (alias ?? targetPart).trim();
-    state.push('wikilink_close', 'a', -1);
-  }
-  state.pos = end + 2;
-  return true;
-});
+// Single line breaks show as line breaks, as in Joplin (and as you typed them).
+const md = new MarkdownIt({ html: true, linkify: true, typographer: false, breaks: true });
+md.use(wikiLinkPlugin).use(mathPlugin).use(highlightPlugin);
 
 // - [ ] tasks → checkboxes that remember which source line they came from.
 md.core.ruler.after('inline', 'tasks', (state: StateCore) => {
@@ -77,10 +57,17 @@ export function renderMarkdown(text: string): Rendered {
   const { body, offsetLines, tags } = stripFrontMatter(text);
   const raw = md.render(body);
   const html = DOMPurify.sanitize(raw, {
-    ADD_ATTR: ['data-wiki', 'data-task-line'],
+    ADD_ATTR: ['data-wiki', 'data-task-line', 'data-tex'],
     FORBID_TAGS: ['style', 'form', 'button', 'textarea', 'select', 'option', 'iframe', 'frame', 'object', 'embed', 'base', 'meta', 'link'],
     FORBID_ATTR: ['style', 'srcset'],
     ALLOW_DATA_ATTR: false,
   });
   return { html, offsetLines, tags };
+}
+
+/** Typesets the math placeholders in rendered HTML (KaTeX loads the first time it's needed). */
+export async function renderMath(root: HTMLElement): Promise<void> {
+  if (!root.querySelector('.math[data-tex]')) return;
+  const { typeset } = await import('./katex');
+  typeset(root);
 }

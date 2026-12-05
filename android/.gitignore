@@ -1,0 +1,14 @@
+.gradle/
+build/
+app/build/
+local.properties
+keystore.properties
+*.jks
+*.keystore
+!app/debug.keystore
+.idea/
+*.iml
+captures/
+.kotlin/
+# Built from the web code by `npm run build:mobile`.
+app/src/main/assets/editor/

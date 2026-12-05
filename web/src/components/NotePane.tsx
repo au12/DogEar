@@ -14,6 +14,7 @@ import {
   Eye,
   FolderInput,
   Heading,
+  Highlighter,
   History,
   ImagePlus,
   Italic,
@@ -26,11 +27,14 @@ import {
   PenLine,
   Quote,
   Share2,
+  Sigma,
   Strikethrough,
   Trash2,
   Undo2,
   CloudOff,
   Keyboard,
+  FileCode2,
+  Type,
 } from 'lucide-preact';
 import { acquire, release, TEXT, type LiveDoc } from '../lib/docs';
 import {
@@ -51,16 +55,38 @@ import { listView, mobilePane, openNote, screen, showList, showPane } from '../l
 import { createNote, renameNote, setDogear, trashNote } from '../lib/sync';
 import { api, ApiError } from '../lib/api';
 import { createEditor, type EditorHandle } from '../editor/setup';
-import { cycleHeading, insertLink, insertText, listIndent, toggleLinePrefix, toggleTask, toggleWrap, undo } from '../editor/commands';
+import { cycleHeading, insertLink, insertMath, insertText, listIndent, toggleLinePrefix, toggleTask, toggleWrap, undo } from '../editor/commands';
 import { cls, debounce, dirOf, fileUrl, fullTime, modKey, relTime, resolveRelative } from '../lib/util';
 import { Avatar, Logo, Spinner, confirmDialog, showMenu } from './ui';
 import { openHistory, openMoveDialog, openShareDialog } from './actions';
 import { TrashPreview } from './Trash';
 import { newNoteIn } from './Sidebar';
+import { RichArea, RichPhoneBar, RichSheets, RichToolbar, activeRich, insertSnippets, type RichHooks } from './RichNote';
 
 export const activeView = signal<EditorView | null>(null);
 const editorFocused = signal(false);
 const MODE_KEY = 'dogear.mode';
+const EDITOR_KEY = 'dogear.editor';
+
+/** Which editor to write in: rich text (the default) or the Markdown itself. A per-device choice. */
+export const editorKind = signal<'rich' | 'markdown'>(readEditorKind());
+
+function readEditorKind(): 'rich' | 'markdown' {
+  try {
+    return localStorage.getItem(EDITOR_KEY) === 'markdown' ? 'markdown' : 'rich';
+  } catch {
+    return 'rich';
+  }
+}
+
+export function setEditorKind(kind: 'rich' | 'markdown'): void {
+  editorKind.value = kind;
+  try {
+    localStorage.setItem(EDITOR_KEY, kind);
+  } catch {
+    /* private mode */
+  }
+}
 
 function nonce(): string | null {
   return document.querySelector<HTMLMetaElement>('meta[name="csp-nonce"]')?.content ?? null;
@@ -153,6 +179,12 @@ async function upload(note: Note, files: File[]): Promise<string[]> {
   return out;
 }
 
+const richHooks: RichHooks = {
+  resolveSrc,
+  follow: (note, kind, value) => void followLink(note, kind, value),
+  upload,
+};
+
 // ---------------------------------------------------------------- pieces
 
 function Crumbs({ note }: { note: Note }) {
@@ -218,6 +250,7 @@ function Toolbar({ note, onImage }: { note: Note; onImage: () => void }) {
       {b('Bold', Bold, run((x) => toggleWrap(x, '**')), `${m}+B`)}
       {b('Italic', Italic, run((x) => toggleWrap(x, '*')), `${m}+I`)}
       {b('Strikethrough', Strikethrough, run((x) => toggleWrap(x, '~~')), `${m}+Shift+X`)}
+      {b('Highlight', Highlighter, run((x) => toggleWrap(x, '==')), `${m}+Shift+H`)}
       {b('Code', Code, run((x) => toggleWrap(x, '`')), `${m}+E`)}
       <span class="tsep" />
       {b('Bulleted list', List, run((x) => toggleLinePrefix(x, 'bullet')))}
@@ -226,6 +259,7 @@ function Toolbar({ note, onImage }: { note: Note; onImage: () => void }) {
       {b('Quote', Quote, run((x) => toggleLinePrefix(x, 'quote')))}
       <span class="tsep" />
       {b('Link', LinkIcon, run((x) => insertLink(x)), `${m}+K`)}
+      {b('Math', Sigma, run(insertMath), `${m}+Shift+M`)}
       {b('Picture or file', ImagePlus, onImage)}
     </div>
   );
@@ -266,6 +300,7 @@ function MobileBar({ onImage }: { onImage: () => void }) {
       {b('Italic', Italic, run((v) => toggleWrap(v, '*')))}
       {b('Heading', Heading, run(cycleHeading))}
       {b('Link', LinkIcon, run((v) => insertLink(v)))}
+      {b('Math', Sigma, run(insertMath))}
       {b('Picture', ImagePlus, (e) => {
         e.preventDefault();
         onImage();
@@ -404,6 +439,7 @@ function ReadView({ live, note }: { live: LiveDoc; note: Note }) {
         });
       });
     }
+    void md?.renderMath(root);
   }, [rendered, note.writable, note.path]);
   return <article class="prose" ref={ref} />;
 }
@@ -519,6 +555,7 @@ function OpenNote({ note }: { note: Note }) {
   const st = live.status.value;
   const peers = live.peers.value;
   const folder = folders.value.get(note.folderId);
+  const kind = editorKind.value;
 
   const toggleFold = () => {
     void setDogear(note.id, !folded);
@@ -545,6 +582,16 @@ function OpenNote({ note }: { note: Note }) {
   const menu = (e: MouseEvent) =>
     showMenu(e, [
       { label: folded ? 'Unfold corner' : 'Dog-ear this note', icon: Bookmark, run: toggleFold },
+      {
+        label: kind === 'rich' ? 'Edit as Markdown' : 'Edit as rich text',
+        icon: kind === 'rich' ? FileCode2 : Type,
+        run: () => {
+          setEditorKind(kind === 'rich' ? 'markdown' : 'rich');
+          setMode('edit');
+          localStorage.setItem(MODE_KEY, 'edit');
+        },
+        hidden: !note.writable,
+      },
       { label: 'Version history', icon: History, run: () => openHistory(note.id), hidden: note.local },
       { label: 'Move to…', icon: FolderInput, run: () => openMoveDialog({ kind: 'note', id: note.id }), hidden: !note.writable },
       { label: 'Share notebook…', icon: Share2, run: () => folder && openShareDialog(folder.id), hidden: folder?.access !== 'owner' },
@@ -621,12 +668,20 @@ function OpenNote({ note }: { note: Note }) {
               ))}
             </div>
           </div>
-          {mode === 'edit' && <Toolbar note={note} onImage={pickImage} />}
-          {mode === 'edit' ? <EditorArea live={live} note={note} /> : <ReadView live={live} note={note} />}
+          {mode === 'edit' && (kind === 'rich' ? <RichToolbar note={note} onImage={pickImage} /> : <Toolbar note={note} onImage={pickImage} />)}
+          {mode !== 'edit' ? (
+            <ReadView live={live} note={note} />
+          ) : kind === 'rich' ? (
+            <RichArea key="rich" live={live} note={note} hooks={richHooks} />
+          ) : (
+            <EditorArea key="markdown" live={live} note={note} />
+          )}
           <Backlinks note={note} />
         </div>
       </div>
-      {mode === 'edit' && note.writable && editorFocused.value && mobilePane.value === 'note' && <MobileBar onImage={pickImage} />}
+      {mode === 'edit' && note.writable && kind === 'markdown' && editorFocused.value && mobilePane.value === 'note' && <MobileBar onImage={pickImage} />}
+      {mode === 'edit' && note.writable && kind === 'rich' && mobilePane.value === 'note' && <RichPhoneBar onImage={pickImage} />}
+      {mode === 'edit' && kind === 'rich' && <RichSheets onImage={pickImage} />}
       <input
         ref={fileInput}
         type="file"
@@ -637,8 +692,11 @@ function OpenNote({ note }: { note: Note }) {
           const files = [...(input.files ?? [])];
           input.value = '';
           void upload(note, files).then((snips) => {
+            if (!snips.length) return;
+            const rich = activeRich.value;
+            if (kind === 'rich' && rich) return insertSnippets(rich, snips);
             const view = activeView.value;
-            if (view && snips.length) insertText(view, snips.join('\n'));
+            if (view) insertText(view, snips.join('\n'));
           });
         }}
       />

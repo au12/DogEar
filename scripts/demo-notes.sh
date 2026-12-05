@@ -4,7 +4,7 @@
 set -eu
 N="$1"
 A="$N/alex"; S="$N/sam"
-mkdir -p "$A/Work/Customer visits" "$A/Home projects" "$A/Household" "$A/Reading" "$A/Recipes" "$A/_resources" "$S/Garden"
+mkdir -p "$A/Work/Customer visits" "$A/Home projects" "$A/Household" "$A/Reading" "$A/Recipes" "$A/Photography" "$A/_resources" "$S/Garden"
 
 cat > "$A/Work/Quote checklist.md" <<'MD'
 Before a quote goes out, every time. #work
@@ -140,8 +140,35 @@ cat > "$S/Garden/Spring planting.md" <<'MD'
 - [ ] Basil after the last frost
 MD
 
+cat > "$A/Photography/Diffraction limit.md" <<'MD'
+$$ DLA = { 47 \over C_f  \sqrt{Mp} } $$
+---
+DLA = Diffraction Limited Aperture
+Cf = 35mm Crop Factor ( APS-C = 1.6 )
+Mp = Megapixels
+
+---
+
+Ex: Canon R6 - 20.1 MP - 1x Crop Factor
+$$ { 47 \over 1 \sqrt{20.1} } = 10.48 $$
+Actual DLA of R6 = f / 10.6
+
+---
+
+Ex: Canon EOS M6 Mark II - 32.5 MP - 1.6x Crop Factor
+$$ { 47 \over 1.6 \sqrt{32.5} } = 5.15 $$
+Actual DLA of M6II = f / 5.2
+
+---
+
+Ex: Fujifilm GFX 100S - 102 MP - 0.79x Crop Factor
+$$ { 47 \over 0.79 \sqrt{102} } = 5.89 $$
+Actual DLA of GFX 100S = f / ?
+MD
+
 # Spread the dates out so the lists look lived in (GNU touch).
 age() { touch -d "$1" "$2"; }
+age "40 minutes ago" "$A/Photography/Diffraction limit.md"
 age "3 hours ago" "$A/Household/Groceries.md"
 age "5 hours ago" "$A/Household/Weekend plans.md"
 age "1 day ago" "$A/Work/Quote checklist.md"

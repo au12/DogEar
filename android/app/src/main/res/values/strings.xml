@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">DogEar</string>
+    <string name="share_label">Save to DogEar</string>
+    <string name="shortcut_new_short">New note</string>
+    <string name="shortcut_new_long">Write a new note</string>
+</resources>

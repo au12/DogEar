@@ -1,0 +1,8 @@
+{
+  "extends": "../web/tsconfig.json",
+  "compilerOptions": {
+    "types": ["vite/client"]
+  },
+  "include": ["editor/**/*.ts", "editor/**/*.tsx", "../web/src/**/*.ts", "../web/src/**/*.tsx", "../shared/**/*.ts"],
+  "exclude": ["../shared/**/*.test.ts", "../web/src/**/*.test.ts"]
+}

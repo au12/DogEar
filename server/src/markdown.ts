@@ -1,3 +1,4 @@
+import { findMath, texToPlain } from '../../shared/math.js';
 import path from 'node:path';
 
 /** Front matter at the very start of a note: `---` … `---` (or `...`). */
@@ -91,6 +92,13 @@ export function codeRanges(text: string): Array<[number, number]> {
   return ranges.sort((a, b) => a[0] - b[0]);
 }
 
+/** Code and math: places where `#words` aren't tags and brackets aren't links. */
+export function skipRanges(text: string): Array<[number, number]> {
+  const code = codeRanges(text);
+  const math = findMath(text, code).map((m): [number, number] => [m.from, m.to]);
+  return [...code, ...math].sort((a, b) => a[0] - b[0]);
+}
+
 function inRanges(pos: number, ranges: Array<[number, number]>): boolean {
   for (const [a, b] of ranges) {
     if (pos < a) return false;
@@ -101,7 +109,7 @@ function inRanges(pos: number, ranges: Array<[number, number]>): boolean {
 
 const TAG_RE = /(^|[\s(,;])#([\p{L}][\p{L}\p{N}_\-/]*)/gu;
 
-export function inlineTags(text: string, ranges = codeRanges(text)): string[] {
+export function inlineTags(text: string, ranges = skipRanges(text)): string[] {
   const { bodyStart } = splitFrontMatter(text);
   const out = new Set<string>();
   TAG_RE.lastIndex = bodyStart;
@@ -132,7 +140,7 @@ export interface LinkRef {
   end: number;
 }
 
-export function findLinks(text: string, ranges = codeRanges(text)): LinkRef[] {
+export function findLinks(text: string, ranges = skipRanges(text)): LinkRef[] {
   const out: LinkRef[] = [];
   const { bodyStart } = splitFrontMatter(text);
   let m: RegExpExecArray | null;
@@ -259,7 +267,13 @@ export function linkTargets(text: string, notePath: string): { wiki: string[]; p
 
 export function makeExcerpt(text: string, title: string, max = 180): string {
   const { bodyStart } = splitFrontMatter(text);
+  // Math reads as plain text: "$$ {47 \over C_f \sqrt{Mp}} $$" → "47 / C_f √Mp".
   let s = text.slice(bodyStart);
+  const math = findMath(s, codeRanges(s));
+  for (let i = math.length - 1; i >= 0; i--) {
+    const m = math[i];
+    s = `${s.slice(0, m.from)}${m.display ? '\n' : ''}${texToPlain(m.tex)}${m.display ? '\n' : ''}${s.slice(m.to)}`;
+  }
   const lines = s.split(/\r?\n/);
   // Skip a leading H1 that repeats the title.
   const firstIdx = lines.findIndex((l) => l.trim() !== '');
@@ -268,7 +282,7 @@ export function makeExcerpt(text: string, title: string, max = 180): string {
     if (h && h[1].trim().toLowerCase() === title.trim().toLowerCase()) lines.splice(firstIdx, 1);
   }
   s = lines
-    .filter((l) => !/^\s*(```|~~~)/.test(l))
+    .filter((l) => !/^\s*(```|~~~)/.test(l) && !/^ {0,3}([-*_])(\s*\1){2,}\s*$/.test(l))
     .join(' ')
     .replace(/!\[\[[^\]]*\]\]/g, ' ')
     .replace(/!\[[^\]]*\]\([^)]*\)/g, ' ')

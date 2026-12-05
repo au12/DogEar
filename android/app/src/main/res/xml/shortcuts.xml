@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<shortcuts xmlns:android="http://schemas.android.com/apk/res/android">
+    <shortcut
+        android:shortcutId="new_note"
+        android:enabled="true"
+        android:icon="@drawable/ic_shortcut_new"
+        android:shortcutShortLabel="@string/shortcut_new_short"
+        android:shortcutLongLabel="@string/shortcut_new_long">
+        <intent
+            android:action="io.github.au12.dogear.NEW_NOTE"
+            android:targetPackage="io.github.au12.dogear"
+            android:targetClass="io.github.au12.dogear.ui.MainActivity" />
+    </shortcut>
+</shortcuts>

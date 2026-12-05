@@ -10,9 +10,10 @@ import { yCollab, yUndoManagerKeymap } from 'y-codemirror.next';
 import * as Y from 'yjs';
 import type { LiveDoc } from '../lib/docs';
 import { TEXT } from '../lib/docs';
-import { livePreview, refs } from './livePreview';
+import { livePreview, mathBlocks, refs } from './livePreview';
+import { dogearMarkdown } from './mdext';
 import { editorTheme, highlight } from './theme';
-import { insertLink, insertText, listIndent, toggleTask, toggleWrap, cycleHeading } from './commands';
+import { insertLink, insertMath, insertText, listIndent, toggleTask, toggleWrap, cycleHeading } from './commands';
 
 export interface EditorOptions {
   doc: LiveDoc;
@@ -64,6 +65,8 @@ export function createEditor(parent: HTMLElement, opts: EditorOptions): EditorHa
       { key: 'Mod-i', run: (v) => toggleWrap(v, '*') },
       { key: 'Mod-e', run: (v) => toggleWrap(v, '`') },
       { key: 'Mod-Shift-x', run: (v) => toggleWrap(v, '~~') },
+      { key: 'Mod-Shift-h', run: (v) => toggleWrap(v, '==') },
+      { key: 'Mod-Shift-m', run: (v) => insertMath(v) },
       { key: 'Mod-k', run: (v) => insertLink(v) },
       { key: 'Mod-Enter', run: (v) => toggleTask(v) },
       { key: 'Mod-Alt-h', run: (v) => cycleHeading(v) },
@@ -138,9 +141,10 @@ export function createEditor(parent: HTMLElement, opts: EditorOptions): EditorHa
       EditorState.allowMultipleSelections.of(true),
       ...(opts.nonce ? [EditorView.cspNonce.of(opts.nonce)] : []),
       formatting,
-      markdown({ base: markdownLanguage, codeLanguages: languages, addKeymap: true }),
+      markdown({ base: markdownLanguage, codeLanguages: languages, addKeymap: true, extensions: [dogearMarkdown] }),
       syntaxHighlighting(highlight),
       livePreview({ resolveSrc: opts.resolveSrc }),
+      mathBlocks,
       refs,
       yCollab(ytext, opts.doc.awareness, { undoManager }),
       keymap.of([...yUndoManagerKeymap, ...completionKeymap, ...searchKeymap, ...defaultKeymap, indentWithTab]),

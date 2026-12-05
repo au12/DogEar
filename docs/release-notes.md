@@ -1,9 +1,11 @@
-DogEar now converts Joplin's own format by itself. Drop a `.jex` export, or a copy of a Joplin sync folder (file system, WebDAV or Nextcloud), into your folder in the notes share. A few seconds after the copying stops, each note becomes a file named after its title, in a folder for its notebook, with attachments in `_resources` under their original names and links rewritten to match. Tags, to-do status and dates are kept, and the original files are moved into a hidden `.joplin-import` folder.
+**Write without Markdown.** Notes now open in a rich-text editor: a toolbar (on a phone, a bar above the keyboard) for text styles, bold, highlight, checklists, lists, quotes, links, tables, pictures and formulas, and what you see is the note. It's still saved as plain Markdown, and only the blocks you edit are rewritten. If you'd rather type Markdown, choose **Edit as Markdown** in a note's menu.
 
-Joplin's **MD - Markdown + Front Matter** export already comes named and sorted this way and still works as before.
+**Math.** `$…$` and `$$…$$` formulas in LaTeX are typeset as you write, in the reading view and on the phone, with a formula editor that has keys for fractions, roots, powers and symbols. Joplin notes with math come across as they are.
+
+**An Android app.** Download `DogEar-1.2.0.apk` below on your phone, open it, and sign in with your server's address. Your notes are kept on the phone for offline use and sync both ways, with the same editor and live editing. See [Android app](https://github.com/au12/DogEar#android-app) in the README.
 
 ```
-docker pull ghcr.io/au12/dogear:1.1.0
+docker pull ghcr.io/au12/dogear:1.2.0
 ```
 
-See [Moving from Joplin](https://github.com/au12/DogEar#moving-from-joplin) in the README and the [changelog](https://github.com/au12/DogEar/blob/main/CHANGELOG.md).
+See the [changelog](https://github.com/au12/DogEar/blob/main/CHANGELOG.md).

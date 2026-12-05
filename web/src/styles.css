@@ -363,6 +363,17 @@ a { color: var(--link); }
 .toolbar .tsep { width: 1px; height: 18px; background: var(--rule); margin: 0 6px; }
 .editor-host { flex: 1; min-height: 0; position: relative; }
 .editor-host .cm-editor { height: 100%; }
+.rich-editor-host { flex: 1 0 auto; }
+.rich-editor-host .rich-doc { max-width: calc(var(--measure) + var(--page-pad) * 2); margin: 0 auto; padding: 10px var(--page-pad) 30vh; min-height: 50vh; }
+/* The rich editor's toolbar stays at the top while the note scrolls, like a word processor's. */
+.rich-toolbar { position: sticky; top: 0; z-index: 6; background: var(--paper); margin: 0 auto 8px; padding-top: 6px; padding-bottom: 6px; box-shadow: 0 1px 0 var(--rule); }
+.rich-toolbar .style-pick {
+  display: inline-flex; align-items: center; justify-content: space-between; gap: 6px; min-width: 112px; height: 30px; padding: 0 8px 0 10px;
+  border: 1px solid var(--rule); border-radius: var(--r-s); background: transparent; color: var(--ink-2);
+  font: inherit; font-size: 13.5px; font-weight: 600; cursor: pointer;
+}
+.rich-toolbar .style-pick:hover { background: var(--hover); color: var(--ink); }
+.rich-toolbar .style-pick svg { color: var(--pencil); }
 .editor-loading { display: grid; place-items: center; padding: 60px; color: var(--pencil); gap: 10px; }
 
 .mobile-bar {
@@ -413,6 +424,11 @@ a { color: var(--link); }
 .prose th, .prose td { border: 1px solid var(--rule); padding: 6px 10px; text-align: left; }
 .prose th { background: var(--leaf); }
 .prose a { text-decoration-color: var(--link-line); text-underline-offset: 0.18em; }
+.prose mark { background: var(--mark); color: inherit; border-radius: 2px; padding: 0 1px; }
+.prose .math-display { display: block; margin: 0.5em 0 0.85em; overflow-x: auto; overflow-y: hidden; text-align: center; }
+.prose .math:not([data-typeset]) { font-family: var(--mono); font-size: 0.88em; color: var(--faint); }
+.prose .math-error { color: var(--danger); font-family: var(--mono); font-size: 0.88em; }
+.prose .katex-display { margin: 0; }
 
 /* ---------------------------------------------------------------- dialogs, menus, toasts */
 

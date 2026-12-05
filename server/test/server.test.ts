@@ -312,6 +312,20 @@ describe('live editing and sharing', () => {
     Y.applyUpdate(offline, Buffer.from(sync.json.items[0].update, 'base64'));
     expect(offline.getText('content').toString()).toBe('written on the train (and the bus)');
     await waitFor(async () => (await fsp.readFile(notePath('adam', 'Train notes.md'), 'utf8')) === 'written on the train (and the bus)', 6000, 'ysync write');
+
+    // The Android app sends its whole state and takes the whole merged state and text back.
+    const phone = new Y.Doc();
+    Y.applyUpdate(phone, Y.encodeStateAsUpdate(offline));
+    phone.getText('content').insert(0, 'Notes: ');
+    const full = await adam.call('POST', '/api/ysync', { items: [{ id, update: Buffer.from(Y.encodeStateAsUpdate(phone)).toString('base64'), full: true }] });
+    const item = full.json.items[0];
+    expect(item.text).toBe('Notes: written on the train (and the bus)');
+    const fresh = new Y.Doc();
+    Y.applyUpdate(fresh, Buffer.from(item.update, 'base64'));
+    expect(fresh.getText('content').toString()).toBe(item.text);
+    // Asking without sending anything gets the same.
+    const again = await adam.call('POST', '/api/ysync', { items: [{ id, full: true }] });
+    expect(again.json.items[0].text).toBe(item.text);
   });
 
   it('serves attachments only to people who can see the note', async () => {

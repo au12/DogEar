@@ -1,0 +1,101 @@
+/* The note editor page inside the Android app: the note on paper, the tools on top of the keyboard. */
+
+:root {
+  --paper: #fdfdfc;
+  --leaf: #f5f6f4;
+  --board: #ecedea;
+  --ink: #1d2230;
+  --ink-2: #3a4152;
+  --pencil: #5f6774;
+  --faint: #8a919c;
+  --rule: #dcdfe1;
+  --rule-strong: #c5cacf;
+  --hover: rgba(29, 34, 48, 0.055);
+  --press: rgba(29, 34, 48, 0.1);
+  --select: rgba(29, 34, 48, 0.075);
+  --link: #2a47a6;
+  --link-line: rgba(42, 71, 166, 0.35);
+  --danger: #b42318;
+  --caret: #1d2230;
+  --selection: rgba(42, 71, 166, 0.16);
+  --code-bg: #f0f2f3;
+  --tag-bg: #eceef0;
+  --mark: #fff1a8;
+  --fold: #c2410c;
+  --shadow-pop: 0 10px 30px rgba(20, 24, 36, 0.14), 0 2px 6px rgba(20, 24, 36, 0.08);
+  --font: 'Atkinson Hyperlegible Next Variable', 'Atkinson Hyperlegible Next', system-ui, sans-serif;
+  --mono: 'Atkinson Hyperlegible Mono Variable', 'Atkinson Hyperlegible Mono', ui-monospace, monospace;
+  --note-size: 17.5px;
+  --r-s: 6px;
+  --r-m: 10px;
+  --r-l: 16px;
+  --rb-h: 52px;
+  color-scheme: light;
+}
+
+:root[data-theme='dark'] {
+  --paper: #1d2027;
+  --leaf: #191b21;
+  --board: #15171c;
+  --ink: #e7e9ee;
+  --ink-2: #c6cad3;
+  --pencil: #9aa1ad;
+  --faint: #737a86;
+  --rule: #2c3039;
+  --rule-strong: #3b404b;
+  --hover: rgba(231, 233, 238, 0.06);
+  --press: rgba(231, 233, 238, 0.11);
+  --select: rgba(231, 233, 238, 0.085);
+  --link: #8fa8ff;
+  --link-line: rgba(143, 168, 255, 0.4);
+  --danger: #ff8a7a;
+  --caret: #e7e9ee;
+  --selection: rgba(143, 168, 255, 0.24);
+  --code-bg: #262a33;
+  --tag-bg: #2a2e37;
+  --mark: #5b4b12;
+  --fold: #e0703c;
+  --shadow-pop: 0 12px 34px rgba(0, 0, 0, 0.45), 0 2px 6px rgba(0, 0, 0, 0.3);
+  color-scheme: dark;
+}
+
+:root[data-size='small'] {
+  --note-size: 16px;
+}
+:root[data-size='large'] {
+  --note-size: 20px;
+}
+
+* {
+  box-sizing: border-box;
+}
+html,
+body {
+  margin: 0;
+  background: var(--paper);
+  color: var(--ink);
+  font-family: var(--font);
+  -webkit-font-smoothing: antialiased;
+  -webkit-text-size-adjust: 100%;
+  -webkit-tap-highlight-color: transparent;
+}
+body {
+  min-height: 100vh;
+  overscroll-behavior-y: contain;
+}
+
+#note {
+  padding: 6px 20px 0;
+  max-width: 46rem;
+  margin: 0 auto;
+}
+.rich-doc {
+  min-height: calc(100vh - 40px);
+  padding-bottom: calc(var(--rb-h) * 3 + 40vh);
+}
+
+button {
+  font: inherit;
+  color: inherit;
+}
+
