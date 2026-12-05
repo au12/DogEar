@@ -4,7 +4,9 @@ import android.content.Intent
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import androidx.test.uiautomator.By
+import androidx.test.uiautomator.BySelector
 import androidx.test.uiautomator.UiDevice
+import androidx.test.uiautomator.UiObject2
 import androidx.test.uiautomator.Until
 import io.github.au12.dogear.ui.MainActivity
 import kotlinx.serialization.json.Json
@@ -34,19 +36,44 @@ class SmokeTest {
     private val user = InstrumentationRegistry.getArguments().getString("user") ?: "alex"
     private val password = InstrumentationRegistry.getArguments().getString("password") ?: "correct-horse-battery"
 
+    private val shots = java.io.File(inst.targetContext.getExternalFilesDir(null), "shots").apply { mkdirs() }
+
     private fun waitFor(text: String, ms: Long = 30_000) {
         assertTrue("“$text” didn't appear", device.wait(Until.hasObject(By.textContains(text)), ms))
+    }
+
+    /** Waits for something on screen and returns it. */
+    private fun find(selector: BySelector, what: String, ms: Long = 30_000): UiObject2 =
+        device.wait(Until.findObject(selector), ms) ?: throw AssertionError("$what didn't appear")
+
+    /** Presses Back until [text] shows (the keyboard takes one press), never past it out of the app. */
+    private fun backTo(text: String) {
+        repeat(4) {
+            if (device.wait(Until.hasObject(By.text(text)), 2_000)) return
+            device.pressBack()
+        }
+        waitFor(text)
     }
 
     /** Pictures of the real app for the README (CI publishes them on the screenshots branch). */
     private fun shot(name: String) {
         Thread.sleep(800)
-        val dir = java.io.File(inst.targetContext.getExternalFilesDir(null), "shots").apply { mkdirs() }
-        device.takeScreenshot(java.io.File(dir, "$name.png"))
+        device.takeScreenshot(java.io.File(shots, "$name.png"))
     }
 
     @Test
     fun signInReadWriteAndSync() {
+        try {
+            steps()
+        } catch (e: Throwable) {
+            // What the phone showed, for the CI artifacts.
+            runCatching { device.takeScreenshot(java.io.File(shots, "failure.png")) }
+            runCatching { device.dumpWindowHierarchy(java.io.File(shots, "failure.xml")) }
+            throw e
+        }
+    }
+
+    private fun steps() {
         val ctx = inst.targetContext
         ctx.startActivity(Intent(ctx, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK))
         waitFor("Server address")
@@ -56,46 +83,46 @@ class SmokeTest {
         fields[0].text = server
         fields[1].text = user
         fields[2].text = password
-        device.findObject(By.text("Sign in")).click()
+        find(By.text("Sign in"), "The Sign in button").click()
         waitFor("All notes", 40_000)
 
-        // A note from the demo library opens in the editor and shows its text.
+        // The notes from the demo library, and the notebooks in the drawer.
         waitFor("Quote checklist", 40_000)
         shot("android-notes")
         device.findObject(By.desc("Notebooks"))?.click()
         if (device.wait(Until.hasObject(By.text("Dog-ears")), 5_000)) {
             shot("android-notebooks")
             device.pressBack()
+            // Back closes the drawer and stays in the app.
+            waitFor("Quote checklist")
         }
+
         // The formula note, with its math typeset.
-        if (device.wait(Until.hasObject(By.textContains("Diffraction limit")), 10_000)) {
-            device.findObject(By.textContains("Diffraction limit")).click()
-            waitFor("Diffraction Limited Aperture", 40_000)
+        device.wait(Until.findObject(By.textContains("Diffraction limit")), 10_000)?.let { row ->
+            row.click()
+            device.wait(Until.hasObject(By.textContains("Diffraction Limited Aperture")), 40_000)
             Thread.sleep(2_000)
             shot("android-math")
             device.findObject(By.textContains("Crop Factor ("))?.click()
             Thread.sleep(1_500)
             shot("android-editing")
-            device.pressBack()
-            Thread.sleep(500)
-            device.pressBack()
-            waitFor("All notes")
+            backTo("All notes")
         }
-        device.findObject(By.textContains("Quote checklist")).click()
+
+        // A note opens in the editor and shows its text.
+        find(By.textContains("Quote checklist"), "Quote checklist in the list").click()
         waitFor("Before a quote goes out", 40_000)
-        device.pressBack()
-        waitFor("All notes")
+        backTo("All notes")
 
         // A new note: title, then text, written with the keyboard.
-        device.findObject(By.text("New note")).click()
+        find(By.text("New note"), "The New note button").click()
         Thread.sleep(2_500)
         inst.sendStringSync("Phone test")
         device.pressEnter()
         Thread.sleep(2_000)
         inst.sendStringSync("Written on the emulator")
         Thread.sleep(3_000)
-        device.pressBack()
-        waitFor("All notes")
+        backTo("All notes")
 
         // The server has it.
         val jar = object : CookieJar {

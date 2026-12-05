@@ -187,12 +187,15 @@ jobs:
           disable-animations: true
           emulator-options: -no-snapshot -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim
           working-directory: android
+          # Each line runs on its own. A failed phone test still collects its screenshots and
+          # logs (android-device-logs) and runs the random taps, then fails the job at the end.
           script: |
-            ./gradlew --no-daemon connectedDebugAndroidTest -Pandroid.testInstrumentationRunnerArguments.server=http://10.0.2.2:3643 -Pandroid.injected.androidTest.leaveApksInstalledAfterRun=true
+            ./gradlew --no-daemon connectedDebugAndroidTest -Pandroid.testInstrumentationRunnerArguments.server=http://10.0.2.2:3643 -Pandroid.injected.androidTest.leaveApksInstalledAfterRun=true || touch ../test-failed
             adb pull /sdcard/Android/data/io.github.au12.dogear/files/shots ../shots || true
             adb shell monkey -p io.github.au12.dogear --pct-syskeys 0 --pct-appswitch 2 --throttle 150 -s 20261205 -v 3000 > monkey.log 2>&1 || true
             adb logcat -d > logcat.txt || true
             if grep -E "// CRASH|// NOT RESPONDING|ANR in io.github" monkey.log; then echo "::error::The app crashed or hung under random input (monkey.log)"; exit 1; fi
+            if [ -f ../test-failed ]; then echo "::error::The phone test failed; its screenshots and logs are in the android-device-logs artifact"; exit 1; fi
       - name: Publish the screenshots (branch "screenshots", used by the README)
         if: github.ref == 'refs/heads/main' && github.event_name == 'push' && hashFiles('shots/*.png') != ''
         run: |

@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.2.2 (2026-12-05)
+
+- Android: Back closes the notebook drawer. It used to go past it and close the app.
+- The phone test in CI waits for each screen instead of assuming it's there, and when it fails it keeps a screenshot and the screen's layout with its logs.
+
 ## 1.2.1 (2026-12-05)
 
 - The first GitHub release of 1.2, with everything listed under 1.2.0. The 1.2.0 build of the Android app failed (part of its source was missing from the repository), so 1.2.0 got a Docker image but no GitHub release or APK.

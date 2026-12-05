@@ -1,5 +1,6 @@
 package io.github.au12.dogear.ui
 
+import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.combinedClickable
@@ -89,6 +90,8 @@ fun NotesScreen(repo: Repo, nav: Nav, view: String, snackbar: SnackbarHostState)
     val p = LocalPaper.current
     val scope = rememberCoroutineScope()
     val drawer = rememberDrawerState(DrawerValue.Closed)
+    // Back closes the drawer (without this it went past it and left the app).
+    BackHandler(enabled = drawer.isOpen) { scope.launch { drawer.close() } }
     val folders by repo.folders.collectAsState()
     val notes by repo.notes.collectAsState()
     val me by repo.me.collectAsState()
