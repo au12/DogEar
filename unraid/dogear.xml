@@ -1,0 +1,37 @@
+<?xml version="1.0"?>
+<Container version="2">
+  <Name>DogEar</Name>
+  <Repository>ghcr.io/au12/dogear:latest</Repository>
+  <Registry>https://github.com/au12/DogEar/pkgs/container/dogear</Registry>
+  <Network>bridge</Network>
+  <MyIP/>
+  <Shell>sh</Shell>
+  <Privileged>false</Privileged>
+  <Support>https://github.com/au12/DogEar/issues</Support>
+  <Project>https://github.com/au12/DogEar</Project>
+  <Overview>DogEar is a self-hosted notes app whose notes are plain Markdown files: one file per note, named after its title, in a folder per notebook. Share a notebook with someone in your household and you both edit at the same time, cursors and all. Works offline as an installed app on your phone and syncs both ways when it reconnects. Full-text search, tags, [[wiki links]] that follow renames, a trash, version history, and two-step sign-in. Built to sit behind a reverse proxy on the internet. One container: accounts, sharing and history live in a small SQLite database next to your notes, never in place of them. Moving from Joplin: export as Markdown + Front Matter and drop the folder in.</Overview>
+  <Category>Productivity: Tools: Status:Stable</Category>
+  <WebUI>http://[IP]:[PORT:3643]/</WebUI>
+  <TemplateURL>https://raw.githubusercontent.com/au12/DogEar/main/unraid/dogear.xml</TemplateURL>
+  <Icon>https://raw.githubusercontent.com/au12/DogEar/main/icon.png</Icon>
+  <ExtraParams>--security-opt=no-new-privileges:true</ExtraParams>
+  <PostArgs/>
+  <CPUset/>
+  <DateInstalled/>
+  <DonateText/>
+  <DonateLink/>
+  <Requires/>
+  <Config Name="Web UI port" Target="3643" Default="3643" Mode="tcp" Description="Port for the DogEar web app and its live-editing connection." Type="Port" Display="always" Required="true" Mask="false">3643</Config>
+  <Config Name="Notes" Target="/notes" Default="/mnt/user/notes" Mode="rw" Description="Your notes as Markdown files: one folder per person (named after their username), with a folder per notebook inside. Put it on a share so you can reach the files over the network and back them up with everything else." Type="Path" Display="always" Required="true" Mask="false">/mnt/user/notes</Config>
+  <Config Name="App data" Target="/config" Default="/mnt/user/appdata/dogear" Mode="rw" Description="Accounts, the search index, sharing, version history and nightly backups of the database. Notes themselves are never stored here." Type="Path" Display="always" Required="true" Mask="false">/mnt/user/appdata/dogear</Config>
+  <Config Name="Public address" Target="DOGEAR_BASE_URL" Default="" Mode="" Description="The address you use through your reverse proxy, for example https://notes.example.com. Used for invite links and to check that requests really come from DogEar's own pages." Type="Variable" Display="always" Required="false" Mask="false"/>
+  <Config Name="Time zone" Target="TZ" Default="America/New_York" Mode="" Description="Your time zone." Type="Variable" Display="always" Required="false" Mask="false">America/New_York</Config>
+  <Config Name="PUID" Target="PUID" Default="99" Mode="" Description="User ID that owns the notes and app data folders (Unraid: 99)." Type="Variable" Display="advanced" Required="false" Mask="false">99</Config>
+  <Config Name="PGID" Target="PGID" Default="100" Mode="" Description="Group ID that owns the notes and app data folders (Unraid: 100)." Type="Variable" Display="advanced" Required="false" Mask="false">100</Config>
+  <Config Name="UMASK" Target="UMASK" Default="002" Mode="" Description="Permissions for new files. 002 makes notes writable by the users group, so you can edit them over SMB." Type="Variable" Display="advanced" Required="false" Mask="false">002</Config>
+  <Config Name="Trusted proxies" Target="DOGEAR_TRUSTED_PROXIES" Default="" Mode="" Description="Optional. Comma-separated IPs or CIDR ranges of your reverse proxy. Defaults to private ranges, which suits a proxy on your LAN or Docker network." Type="Variable" Display="advanced" Required="false" Mask="false"/>
+  <Config Name="Send HSTS header" Target="DOGEAR_HSTS" Default="false" Mode="" Description="Set to true once DogEar is only reached over HTTPS." Type="Variable" Display="advanced" Required="false" Mask="false">false</Config>
+  <Config Name="Watch folder by polling" Target="DOGEAR_WATCH_POLLING" Default="false" Mode="" Description="Set to true if edits made to the files outside DogEar aren't noticed (some network or FUSE mounts). DogEar also rescans every 10 minutes either way." Type="Variable" Display="advanced" Required="false" Mask="false">false</Config>
+  <Config Name="Largest attachment (MB)" Target="DOGEAR_MAX_UPLOAD_MB" Default="50" Mode="" Description="Biggest picture or file you can attach to a note." Type="Variable" Display="advanced" Required="false" Mask="false">50</Config>
+  <Config Name="Days in trash" Target="DOGEAR_TRASH_DAYS" Default="30" Mode="" Description="How long deleted notes are kept before they're removed from disk." Type="Variable" Display="advanced" Required="false" Mask="false">30</Config>
+</Container>

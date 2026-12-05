@@ -1,0 +1,226 @@
+<p align="center">
+  <img src="icon.png" width="96" height="96" alt="">
+</p>
+
+<h1 align="center">DogEar</h1>
+
+<p align="center">
+  Notes you keep as plain Markdown files, and can write together in real time.<br>
+  Self-hosted in one container. Made for Unraid, safe behind a reverse proxy.
+</p>
+
+<p align="center">
+  <img src="docs/screenshots/desktop-together.jpg" width="900" alt="Alex and Sam editing the same grocery list at once; Sam's cursor and name show in Alex's window">
+</p>
+
+> **dog-ear** *(verb)*: to fold down the corner of a page so you can find it again.
+
+## Why DogEar
+
+- **Your notes are files.** Every note is a Markdown file named after its title, in a folder for its notebook: `notes/adam/Work/Quote checklist.md`. Open them in any editor, over SMB, in VS Code or Obsidian, and DogEar picks up the change, even in a note someone has open. Your notes never live in a database, so a corrupt database can't take them with it.
+- **Write together, live.** Share a notebook and you both type in the same note at the same time, with each other's cursor and name, like Google Docs. Edits are merged character by character, so nobody's typing is lost and there are no conflict copies.
+- **Offline, both ways.** Install DogEar as an app on your phone or computer. Your notes stay on the device: edit with no signal, and everything syncs in both directions when you're back, merged with whatever changed meanwhile.
+- **Built for a knowledge base.** Notebooks inside notebooks, `#tags`, `[[wiki links]]` with autocomplete and backlinks, full-text search, pictures and attachments, checklists, tables and a reading view. Rename or move a note and the links to it follow.
+- **Hard to lose anything.** Deleted notes and notebooks go to a trash, including files deleted over the network, and every note keeps a version history you can compare and restore.
+- **Safe on the internet.** Two-step sign-in, invite-only accounts, argon2id passwords, rate-limited sign-in, a strict content security policy and an activity log. See [Security](#security).
+- **Dog-ears.** Fold down a note's corner to bookmark it. Dog-eared notes have their own list.
+
+| | |
+|---|---|
+| ![A note with a picture and a checklist](docs/screenshots/desktop-note.jpg) | ![Sharing a notebook](docs/screenshots/desktop-share.jpg) |
+| A note: pictures, checklists, tags | Share a notebook to read or to edit |
+| ![Search](docs/screenshots/desktop-search.jpg) | ![Version history](docs/screenshots/desktop-history.jpg) |
+| Search titles and text | Version history, with what changed |
+| ![Editing offline](docs/screenshots/desktop-offline.jpg) | ![Dark mode](docs/screenshots/desktop-dark.jpg) |
+| Offline: kept on the device, sent when you're back | Dark mode |
+| ![People and security](docs/screenshots/desktop-people.jpg) | ![Sign in](docs/screenshots/desktop-signin.jpg) |
+| People, invites and two-step sign-in | Sign in |
+
+<p align="center">
+  <img src="docs/screenshots/mobile-list.jpg" width="19%" alt="All notes on a phone">
+  <img src="docs/screenshots/mobile-notebooks.jpg" width="19%" alt="Notebooks and tags on a phone">
+  <img src="docs/screenshots/mobile-note.jpg" width="19%" alt="Editing a shared list on a phone">
+  <img src="docs/screenshots/mobile-checklist.jpg" width="19%" alt="A checklist on a phone">
+  <img src="docs/screenshots/mobile-dark.jpg" width="19%" alt="Dark mode on a phone">
+</p>
+
+## DogEar or Joplin?
+
+DogEar was written to replace Joplin for a household. Here's the honest comparison.
+
+| | DogEar | Joplin |
+|---|---|---|
+| Where notes live | `.md` files named after their titles, in a folder per notebook | A database; files only when you export |
+| Two people in one note | Live, with cursors, like Google Docs | Shared notebooks sync, but edits made at the same time become conflict copies |
+| Editing files outside the app | Yes, and the change shows up in the app | Only through an export and import |
+| Offline | Installed web app keeps your notes on the device | Native apps, fully offline |
+| Apps | Web app you install from the browser (phone and desktop) | Native apps for Windows, macOS, Linux, Android and iOS |
+| End-to-end encryption | No: the server reads plain files, which is the point | Yes |
+| Web clipper, plugins | No | Yes |
+
+If you depend on end-to-end encryption, the web clipper or plugins, stay with Joplin. If you want your notes as ordinary files and want to write in the same note with someone else, that's what DogEar is for.
+
+## Install
+
+### Unraid
+
+1. Open a terminal on the server (the `>_` button at the top right of the Unraid web UI) and fetch the template:
+   ```sh
+   wget -O /boot/config/plugins/dockerMan/templates-user/my-DogEar.xml \
+     https://raw.githubusercontent.com/au12/DogEar/main/unraid/dogear.xml
+   ```
+2. In the **Docker** tab, choose **Add Container**, then pick **DogEar** from the **Template** list.
+3. Check the two folders. **Notes** (`/mnt/user/notes`) is where the Markdown files go; put it on a share you back up. **App data** (`/mnt/user/appdata/dogear`) holds accounts and the search index.
+4. If you'll reach DogEar through a reverse proxy, fill in **Public address**, for example `https://notes.example.com`. Then **Apply**.
+5. Open the container's log (click the DogEar icon, then **Logs**). It shows a one-time setup code. Open DogEar at `http://<server>:3643`, enter the code, and create your account. You're the admin.
+6. To add someone, open the menu by your name, choose **People and security**, then **Add a person**. DogEar makes an invite link to send them; it works for 7 days, and they choose their own password.
+
+The image is `ghcr.io/au12/dogear:latest`, built for amd64 and arm64.
+
+### Docker Compose
+
+```yaml
+services:
+  dogear:
+    image: ghcr.io/au12/dogear:latest
+    container_name: dogear
+    restart: unless-stopped
+    ports:
+      - "3643:3643"
+    volumes:
+      - ./notes:/notes     # your Markdown files
+      - ./config:/config   # accounts, search index, history, backups
+    environment:
+      PUID: "1000"
+      PGID: "1000"
+      TZ: America/New_York
+      # DOGEAR_BASE_URL: https://notes.example.com   # set when behind a reverse proxy
+    security_opt:
+      - no-new-privileges:true
+```
+
+`PUID` and `PGID` should own your notes folder (Unraid: `99` and `100`). The container starts as root only to hand the folders to that user, then drops to it.
+
+### Behind a reverse proxy
+
+DogEar is meant to be reached over HTTPS through a proxy. In **Nginx Proxy Manager**:
+
+1. Add a proxy host for your domain. Scheme `http`, your server's IP, port `3643`.
+2. Turn on **Websockets Support**. Live editing runs over it; without it, DogEar can't send changes while a note is open and shows itself as offline.
+3. Leave **Cache Assets** off. It makes the proxy cache pictures by file extension and ignore DogEar's private caching headers, so a picture from a private note could be served to anyone who asks for its address.
+4. On the **SSL** tab, request a certificate and turn on **Force SSL**.
+5. Set `DOGEAR_BASE_URL` to the public address (`https://notes.example.com`). It's used for invite links and to check that requests come from DogEar's own pages. Once everything works over HTTPS, set `DOGEAR_HSTS=true`.
+
+DogEar believes the client address your proxy reports (for rate limiting and the activity log) only when the proxy is on a private network, which covers a proxy on the same Unraid server or LAN. If yours isn't, list its address in `DOGEAR_TRUSTED_PROXIES`.
+
+Other proxies work the same way. Caddy needs nothing more than `reverse_proxy <server>:3643`. With plain nginx, pass the `Upgrade` and `Connection` headers for WebSockets and raise `client_max_body_size` to your largest attachment.
+
+## Moving from Joplin
+
+1. In Joplin on your computer, choose **File → Export all → MD - Markdown + Front Matter** and pick an empty folder.
+2. Copy what's inside that folder into your folder in the notes share, `/mnt/user/notes/<your username>/`. Each notebook becomes a folder, each note a `.md` file named after its title, and Joplin's `_resources` folder keeps your pictures and attachments.
+3. That's it. If your account already exists, DogEar picks up the files within seconds. If you copy them in first, DogEar adopts the folder when you create the account with that username.
+
+Copy over the network share if you can. Files copied in the Unraid terminal belong to root, so DogEar can show them but not save changes to them until it restarts; when it starts, it takes over any folders in the notes folder it can't write to (just the folders, not the files in them) and warns in its log about any it still can't.
+
+Links between notes and to attachments keep working, because Joplin exports them as relative paths. Tags and created and updated dates come from the front matter, which stays at the top of each file. When you share a notebook, the other person can open the pictures its notes use, and nothing else in `_resources`.
+
+Any other folder of Markdown files can be copied in the same way, an Obsidian vault included: `[[wiki links]]` and `#tags` carry over. Obsidian's `![[picture.png]]` embeds aren't supported yet; standard `![](picture.png)` images are.
+
+## How it stores things
+
+```
+/notes                          ← the Notes folder
+  adam/                         ← one folder per person, named after their username
+    Ideas.md                    ← a note that isn't in a notebook ("Unfiled")
+    Work/                       ← a notebook
+      Quote checklist.md
+      Customer visits/          ← notebooks can hold notebooks
+      _attachments/             ← pictures and files added to notes in this notebook
+    .trash/                     ← deleted notes, until the trash is emptied
+/config                         ← the App data folder
+  dogear.db                     ← accounts, sharing, version history, the search index
+  secret.key                    ← encrypts two-step sign-in secrets; keep it with dogear.db
+  backups/                      ← a copy of dogear.db every night, the last 7 kept
+```
+
+A shared notebook stays in its owner's folder; the people it's shared with see it under **Shared with you**. Files and folders whose names start with `.`, `@`, `#` or `~` are ignored, so Unraid's and macOS's own files don't show up as notes.
+
+DogEar writes files atomically (to a temporary file, then renamed into place), so a crash never leaves a half-written note. It watches the folder for changes and also rescans it every 10 minutes, in case a change arrives in a way the watcher can't see.
+
+You don't need Redis or another database. SQLite, in WAL mode with full-text search, is plenty for one server. In testing with 10,000 notes (40 MB), the first scan took about 4 seconds, a restart about half a second, and a search about 50 ms.
+
+## Configuration
+
+All settings are environment variables. The Unraid template has the common ones.
+
+| Variable | Default | What it does |
+|---|---|---|
+| `DOGEAR_BASE_URL` | | The address you use through your reverse proxy, like `https://notes.example.com`. Used in invite links and to check where requests come from. |
+| `PUID` / `PGID` | `99` / `100` | The user and group that own the notes and app data. |
+| `UMASK` | `002` | Permissions for new files. `002` lets the `users` group edit notes over SMB. |
+| `TZ` | | Your time zone. |
+| `DOGEAR_TRUSTED_PROXIES` | `loopback,linklocal,uniquelocal` | Proxies whose `X-Forwarded-For` header is believed: comma-separated IPs or CIDR ranges. The default is private networks. |
+| `DOGEAR_HSTS` | `false` | Send a `Strict-Transport-Security` header. Turn on once you only use HTTPS. |
+| `DOGEAR_MAX_UPLOAD_MB` | `50` | Largest picture or file you can attach. |
+| `DOGEAR_TRASH_DAYS` | `30` | Days deleted notes stay in the trash. |
+| `DOGEAR_SESSION_DAYS` | `30` | Days a device stays signed in without being used. |
+| `DOGEAR_WATCH_POLLING` | `false` | Check for outside changes by polling. Turn on if edits made over the network aren't noticed. |
+| `DOGEAR_RESCAN_MINUTES` | `10` | How often the whole folder is rescanned. `0` turns it off. |
+| `DOGEAR_ADMIN_USER` / `DOGEAR_ADMIN_PASSWORD` | | Creates the first admin account without the setup code. Only used while there are no accounts. |
+| `DOGEAR_LOG_LEVEL` | `info` | `debug` for more detail in the log. |
+| `PORT` | `3643` | Port inside the container. |
+
+## Security
+
+- **Accounts.** There's no public sign-up. The admin adds people and sends them an invite link (good for 7 days) or a password reset link (2 days). Passwords need at least 10 characters and are hashed with argon2id.
+- **Two-step sign-in.** Any authenticator app, plus 10 one-time recovery codes. A code can't be used twice. The admin can require two-step sign-in for everyone.
+- **Guessing passwords.** Sign-in attempts are limited per account and per address, with lockouts that double each time. Every failure is logged in a line fail2ban or CrowdSec can match: `dogear-security: authentication failure for "name" from 203.0.113.7`.
+- **Sessions.** Random tokens, stored hashed, in an HttpOnly cookie that is `__Host-` prefixed and Secure over HTTPS. Settings lists every device you're signed in on, and you can sign any of them out.
+- **Requests.** Every change needs a per-session token and must come from DogEar's own pages, so other sites can't act for you. The live-editing connection checks the origin and the session too, and closes when access to a note is removed.
+- **The page.** A content security policy with no inline scripts and no third-party content, `X-Content-Type-Options`, a strict referrer policy, and no framing.
+- **Files.** Paths can't escape your notes folder. Attachments are served with a sandboxing policy, and anything that isn't safe to show is downloaded instead. People can only open the files of notes they can see.
+- **The container.** Runs as `PUID:PGID`, not root, with `no-new-privileges`.
+- **Activity.** Sign-ins, sharing and admin actions are recorded under **People and security → Activity**.
+
+What DogEar doesn't do: encrypt your notes. They're plain files on your server, readable by anyone who can read that share. If that matters, use Unraid's encrypted drives.
+
+## Backups
+
+Back up two folders: the notes folder with the rest of your shares, and the app data folder (the Appdata Backup plugin covers it). DogEar copies its database to `/config/backups` every night, so a backup taken while it runs is safe.
+
+If you ever lose the app data folder, your notes are untouched. Create the accounts again with the same usernames and DogEar picks each person's folder back up; you'll need to share notebooks again, and version history starts over.
+
+## Keyboard shortcuts
+
+| Keys | Does |
+|---|---|
+| `Ctrl K` or `Ctrl P` | Search and jump to a note (in a note, `Ctrl K` adds a link, so use `Ctrl P`) |
+| `N` or `Ctrl Alt N` | New note |
+| `/` | Search |
+| `Ctrl B` / `Ctrl I` / `Ctrl E` | Bold, italic, code |
+| `Ctrl Shift X` | Strikethrough |
+| `Ctrl Enter` | Tick or untick a checkbox |
+| `Ctrl Alt H` | Cycle heading level |
+| `Tab` / `Shift Tab` | Indent or outdent a list item |
+
+On a Mac, use `⌘` for `Ctrl`.
+
+## Development
+
+```sh
+npm ci --ignore-scripts
+npm run dev:server   # the server on :3643, with notes and data in ./data
+npm run dev          # the web app with hot reload on :5173
+npm test             # server tests
+npm run typecheck
+npm run build        # what the Docker image runs
+```
+
+The server is Node 22 with Fastify, Hocuspocus and Yjs for live editing, and SQLite through better-sqlite3. The web app is Preact with CodeMirror 6. `scripts/demo-notes.sh` writes the demo library used for the screenshots.
+
+Every push to `main` publishes `ghcr.io/au12/dogear:latest`. Changing the number in `VERSION` publishes that version's tags and a GitHub release.
+
+## License
+
+MIT

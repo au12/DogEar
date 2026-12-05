@@ -1,0 +1,13 @@
+.git
+.github
+node_modules
+web/dist
+server/dist
+data
+docs
+unraid
+branding
+*.md
+!README.md
+coverage
+.DS_Store

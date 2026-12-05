@@ -1,0 +1,17 @@
+services:
+  dogear:
+    image: ghcr.io/au12/dogear:latest
+    container_name: dogear
+    restart: unless-stopped
+    ports:
+      - "3643:3643"
+    volumes:
+      - ./notes:/notes     # your Markdown files
+      - ./config:/config   # accounts, search index, history, backups
+    environment:
+      PUID: "1000"
+      PGID: "1000"
+      TZ: America/New_York
+      # DOGEAR_BASE_URL: https://notes.example.com   # set when behind a reverse proxy
+    security_opt:
+      - no-new-privileges:true

@@ -1,0 +1,17 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
+  <defs>
+    <filter id="soft" x="-30%" y="-30%" width="160%" height="160%">
+      <feGaussianBlur stdDeviation="7"/>
+    </filter>
+  </defs>
+  <rect width="512" height="512" fill="#1d2230"/><g transform="translate(256 262) scale(.8) translate(-256 -262)">
+  <!-- the page, its corner turned down -->
+  <path d="M168 112h68l132 88v188a24 24 0 0 1-24 24H168a24 24 0 0 1-24-24V136a24 24 0 0 1 24-24Z" fill="#fdfdfc"/>
+  <!-- lines of writing -->
+  <rect x="188" y="262" width="136" height="16" rx="8" fill="#1d2230"/>
+  <rect x="188" y="304" width="136" height="16" rx="8" fill="#1d2230"/>
+  <rect x="188" y="346" width="84" height="16" rx="8" fill="#1d2230"/>
+  <!-- the shadow the fold throws, and the fold -->
+  <path d="M236 112 368 200 282 240Z" fill="#1d2230" opacity=".28" filter="url(#soft)" transform="translate(-5 8)"/>
+  <path d="M236 112 368 200 286.8 233.9Z" fill="#c2410c" stroke="#c2410c" stroke-width="2" stroke-linejoin="round"/>
+</g></svg>
