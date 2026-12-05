@@ -40,7 +40,7 @@ export async function makeServer(opts: { watch?: boolean } = {}) {
   store.hooks.accessChanged = (ids) => hub.notify(ids);
   store.hooks.noteGone = (id) => collab.closeNote(id);
   store.hooks.accessRevoked = (uid) => collab.recheckAccess(uid);
-  const indexer = new Indexer(store, collab, config.notesDir, quiet);
+  const indexer = new Indexer(store, collab, config.notesDir, quiet, { joplinQuietMs: 800 });
 
   const hash = await hashPassword(PASSWORD);
   const now = Date.now();

@@ -5,7 +5,10 @@ import chokidar, { type FSWatcher } from 'chokidar';
 import type { Store, NoteRow } from './store.js';
 import type { Collab } from './collab.js';
 import { contentHash } from './util.js';
-import { existsSync, isAssetDirName, isIgnoredName, isNoteFile, readText, resolveIn, walkSpace } from './fsutil.js';
+import { existsSync, isAssetDirName, isIgnoredName, isNoteFile, readText, resolveIn, type WalkEntry, walkSpace } from './fsutil.js';
+import { importJoplin, isJoplinItemFile, JEX_RE, JOPLIN_ITEM_RE } from './joplin.js';
+import { audit } from './auth.js';
+import { baseRel, parentRel } from './util.js';
 
 type Log = { info: (o: unknown, m?: string) => void; warn: (o: unknown, m?: string) => void; error: (o: unknown, m?: string) => void };
 
@@ -18,6 +21,8 @@ interface PendingUnlink {
 }
 
 const UNLINK_GRACE_MS = 2000;
+/** Joplin data being copied in is converted once no more has arrived for this long. */
+const JOPLIN_QUIET_MS = 8000;
 const SCAN_BATCH = 64;
 
 /**
@@ -29,13 +34,19 @@ export class Indexer {
   private pending = new Map<string, PendingUnlink>();
   private timer?: NodeJS.Timeout;
   private scanning = false;
+  private joplinTimers = new Map<number, NodeJS.Timeout>();
+  private joplinSeen = new Map<number, number>();
+  private joplinQuietMs: number;
 
   constructor(
     private store: Store,
     private collab: Collab,
     private notesDir: string,
     private log: Log,
-  ) {}
+    opts: { joplinQuietMs?: number } = {},
+  ) {
+    this.joplinQuietMs = opts.joplinQuietMs ?? JOPLIN_QUIET_MS;
+  }
 
   private spaceByName(name: string): number | null {
     const row = this.store.db.prepare('SELECT id FROM users WHERE username = ?').get(name) as { id: number } | undefined;
@@ -59,14 +70,19 @@ export class Indexer {
     await this.store.ensureSpace(spaceId);
     await this.store.withSpace(spaceId, async () => {
       const root = this.store.spaceRoot(spaceId);
-      const entries = await walkSpace(root);
+      let entries = await walkSpace(root);
+      if (await this.convertJoplin(spaceId, root, entries)) entries = await walkSpace(root);
+      // Joplin's own files never show up as notes, not even while they're still being copied in.
+      const arriving = this.joplinArriving(spaceId);
       const seenDirs = new Set<string>(['']);
       const seenNotes = new Map<string, { size: number; mtimeMs: number }>();
       for (const e of entries) {
         if (e.kind === 'dir') {
           seenDirs.add(e.rel);
           this.store.ensureFolderPath(spaceId, e.rel);
-        } else seenNotes.set(e.rel, { size: e.size, mtimeMs: e.mtimeMs });
+        } else if (e.kind === 'note' && !(arriving && JOPLIN_ITEM_RE.test(baseRel(e.rel)))) {
+          seenNotes.set(e.rel, { size: e.size, mtimeMs: e.mtimeMs });
+        }
       }
 
       const db = this.store.db;
@@ -144,6 +160,66 @@ export class Indexer {
     return stats;
   }
 
+  // ---------------------------------------------------------------- Joplin data
+
+  private joplinArriving(spaceId: number): boolean {
+    const t = this.joplinSeen.get(spaceId);
+    return t !== undefined && Date.now() - t < this.joplinQuietMs;
+  }
+
+  /** Joplin data is arriving: convert it once the copying has stopped. */
+  private scheduleJoplin(spaceId: number): void {
+    this.joplinSeen.set(spaceId, Date.now());
+    const prev = this.joplinTimers.get(spaceId);
+    if (prev) clearTimeout(prev);
+    const timer = setTimeout(() => {
+      this.joplinTimers.delete(spaceId);
+      void this.scanSpace(spaceId).catch((err) => this.log.warn({ err }, 'dogear: converting Joplin data failed'));
+    }, this.joplinQuietMs + 100);
+    timer.unref();
+    this.joplinTimers.set(spaceId, timer);
+  }
+
+  /** Converts Joplin's own files (a copied sync folder, an unpacked or .jex export). Caller holds the lock. */
+  private async convertJoplin(spaceId: number, root: string, entries: WalkEntry[]): Promise<boolean> {
+    if (this.joplinArriving(spaceId)) return false;
+    const jex = entries.filter((e) => e.kind === 'jex').map((e) => e.rel);
+    const dirs = [...new Set(entries.filter((e) => e.kind === 'note' && JOPLIN_ITEM_RE.test(baseRel(e.rel))).map((e) => parentRel(e.rel)))];
+    if (!jex.length && !dirs.length) return false;
+    const who = this.store.user(spaceId)?.username ?? String(spaceId);
+    let result;
+    try {
+      result = await importJoplin(root, dirs, jex, { quietMs: this.joplinQuietMs });
+    } catch (err) {
+      console.warn(`dogear: converting Joplin data in ${who}'s folder stopped: ${(err as Error).message}. It will be tried again at the next scan.`);
+      return true;
+    }
+    if (!result) return false;
+    // Still being copied in: come back once it has settled.
+    if (result.waiting) this.scheduleJoplin(spaceId);
+    for (const p of result.problems) console.warn(`dogear: Joplin import for ${who}: ${p}. It was moved to ${who}/${result.archive}/unreadable.`);
+    const s = result.stats;
+    for (const rel of result.consumed) {
+      const row = this.store.noteByPath(spaceId, rel);
+      if (row) this.store.forgetNote(row);
+    }
+    const parts = [`${s.notes} note${s.notes === 1 ? '' : 's'}`, `${s.notebooks} notebook${s.notebooks === 1 ? '' : 's'}`, `${s.attachments} attachment${s.attachments === 1 ? '' : 's'}`];
+    if (s.notes || s.notebooks || s.attachments) {
+      console.log(`dogear: converted Joplin data in ${who}'s folder: ${parts.join(', ')}. The original files are in ${who}/${result.archive}.`);
+    } else if (s.repeated) {
+      console.log(`dogear: the Joplin data in ${who}'s folder had already been converted; nothing new in it. The files are in ${who}/${result.archive}.`);
+      return true;
+    } else return result.consumed.length > 0 || result.problems.length > 0;
+    if (s.encrypted)
+      console.warn(
+        `dogear: ${s.encrypted} Joplin note${s.encrypted === 1 ? ' is' : 's are'} end-to-end encrypted and can't be read. In Joplin, use File > Export all > MD - Markdown + Front Matter instead.`,
+      );
+    if (s.missing) console.warn(`dogear: ${s.missing} Joplin attachment${s.missing === 1 ? "'s file was" : "s' files were"} missing or encrypted and were skipped.`);
+    if (s.trashed) console.log(`dogear: skipped ${s.trashed} note${s.trashed === 1 ? '' : 's'} that were in Joplin's trash.`);
+    audit(this.store.db, 'import.joplin', { userId: spaceId, username: who, detail: parts.join(', ') });
+    return true;
+  }
+
   /** Folders in the notes folder DogEar can't write to (where notes can't be edited or added). */
   async unwritableFolders(): Promise<string[]> {
     const out: string[] = [];
@@ -179,7 +255,8 @@ export class Indexer {
         if (!rel || rel.startsWith('..')) return false;
         const parts = rel.split(path.sep);
         for (const part of parts) if (isIgnoredName(part) || isAssetDirName(part)) return true;
-        if (st?.isFile() && !isNoteFile(parts[parts.length - 1])) return true;
+        const last = parts[parts.length - 1];
+        if (st?.isFile() && !isNoteFile(last) && !JEX_RE.test(last)) return true;
         return false;
       },
     });
@@ -203,6 +280,8 @@ export class Indexer {
 
   async stop(): Promise<void> {
     if (this.timer) clearInterval(this.timer);
+    for (const t of this.joplinTimers.values()) clearTimeout(t);
+    this.joplinTimers.clear();
     for (const p of this.pending.values()) clearTimeout(p.timer);
     this.pending.clear();
     await this.watcher?.close();
@@ -246,7 +325,10 @@ export class Indexer {
   }
 
   private async onFile(spaceId: number, rel: string, abs: string): Promise<void> {
-    if (!isNoteFile(path.basename(rel))) return;
+    const name = path.basename(rel);
+    if (JEX_RE.test(name)) return this.scheduleJoplin(spaceId);
+    if (!isNoteFile(name)) return;
+    if (JOPLIN_ITEM_RE.test(name) && (this.joplinArriving(spaceId) || (await isJoplinItemFile(abs)))) return this.scheduleJoplin(spaceId);
     await this.store.withSpace(spaceId, async () => {
       let st;
       try {

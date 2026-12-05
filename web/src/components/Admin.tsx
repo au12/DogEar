@@ -267,6 +267,7 @@ const EVENTS: Record<string, string> = {
   'share.removed': 'Stopped sharing a notebook',
   'sessions.revoked': 'Signed out other devices',
   'settings.require2fa.on': 'Required two-step sign-in',
+  'import.joplin': 'Converted Joplin data',
   'settings.require2fa.off': 'Made two-step sign-in optional',
   rescan: 'Rescanned the notes folder',
 };

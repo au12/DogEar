@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.1.0 (2026-12-05)
+
+- Converts Joplin's own format by itself. Drop a `.jex` export or a copy of a Joplin sync folder (file system, WebDAV, Nextcloud) into your notes folder, and each note becomes a file named after its title, in a folder for its notebook. Attachments keep their names, links between notes and to attachments are rewritten, and tags, to-do status and dates are kept. The original files are moved into a hidden `.joplin-import` folder.
+
 ## 1.0.0 (2026-12-05)
 
 The first release.

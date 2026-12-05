@@ -96,7 +96,8 @@ export function existsSync(abs: string): boolean {
 
 export interface WalkEntry {
   rel: string;
-  kind: 'dir' | 'note';
+  /** 'jex': a Joplin export file, converted by the Joplin importer. */
+  kind: 'dir' | 'note' | 'jex';
   size: number;
   mtimeMs: number;
 }
@@ -126,6 +127,8 @@ export async function walkSpace(root: string): Promise<WalkEntry[]> {
         } catch {
           /* vanished */
         }
+      } else if (e.isFile() && /\.jex$/i.test(e.name)) {
+        out.push({ rel, kind: 'jex', size: 0, mtimeMs: 0 });
       }
     }
   }

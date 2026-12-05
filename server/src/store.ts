@@ -504,6 +504,20 @@ export class Store {
     this.hooks.noteGone(note.id);
   }
 
+  /**
+   * Drops a note without a trash copy, for a file that should never have been a note
+   * (Joplin's raw data, converted and moved away). Caller holds the lock.
+   */
+  forgetNote(note: NoteRow): void {
+    this.db.transaction(() => {
+      this.db.prepare('UPDATE notes SET deleted = 1, trash_id = NULL, rev = ? WHERE id = ?').run(nextRev(this.db), note.id);
+      this.unindex(note.id, note.rowid);
+      this.db.prepare('DELETE FROM ydocs WHERE note_id = ?').run(note.id);
+      this.db.prepare('DELETE FROM history WHERE note_id = ?').run(note.id);
+    })();
+    this.hooks.noteGone(note.id);
+  }
+
   /** A folder vanished outside DogEar. Notes inside are handled one by one. Caller holds the lock. */
   markFolderGone(folder: FolderRow): void {
     const rev = nextRev(this.db);

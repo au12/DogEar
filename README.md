@@ -117,13 +117,27 @@ Other proxies work the same way. Caddy needs nothing more than `reverse_proxy <s
 
 ## Moving from Joplin
 
-1. In Joplin on your computer, choose **File → Export all → MD - Markdown + Front Matter** and pick an empty folder.
-2. Copy what's inside that folder into your folder in the notes share, `/mnt/user/notes/<your username>/`. Each notebook becomes a folder, each note a `.md` file named after its title, and Joplin's `_resources` folder keeps your pictures and attachments.
-3. That's it. If your account already exists, DogEar picks up the files within seconds. If you copy them in first, DogEar adopts the folder when you create the account with that username.
+Copy any of these into your folder in the notes share, `/mnt/user/notes/<your username>/`, or into a folder inside it if you want your notebooks to land there:
+
+- **A Markdown export.** In Joplin, choose **File → Export all → MD - Markdown + Front Matter**. Joplin writes each note as a file named after its title, in a folder per notebook, with pictures in `_resources`, and DogEar uses it as it is.
+- **A JEX export.** Choose **File → Export all → JEX - Joplin Export File** and drop the `.jex` file in.
+- **A copy of your Joplin sync folder**, if Joplin syncs to a folder, WebDAV or Nextcloud on your server.
+
+The last two are in Joplin's own format, where every note is a file named after an ID, like `3f2a…9c.md`, with no folders. DogEar sorts that out by itself a few seconds after the copying stops:
+
+- each note becomes `Title.md` in the folder for its notebook, and notebooks inside notebooks become folders inside folders;
+- attachments go into `_resources` under their original names;
+- links between notes and to attachments are rewritten to point at the new files;
+- two notes with the same title in one notebook become `Title.md` and `Title (2).md`, and the older one keeps the plain name;
+- notes in Joplin's trash are left out, and conflict copies go into a **Conflicts** notebook.
+
+The original files are moved into a hidden `.joplin-import` folder, never deleted; remove it when you're happy with the result. Dropping in the same export twice doesn't make duplicates. The container log says how many notes, notebooks and attachments were converted.
+
+A sync folder from Joplin with end-to-end encryption turned on can't be read; DogEar skips those notes and says how many in the log. Use one of the exports instead, since Joplin writes them decrypted.
+
+Whichever way you choose, links keep working, and tags, to-do status, and created and updated dates come across in the front matter at the top of each file. When you share a notebook, the other person can open the pictures its notes use, and nothing else in `_resources`.
 
 Copy over the network share if you can. Files copied in the Unraid terminal belong to root, so DogEar can show them but not save changes to them until it restarts; when it starts, it takes over any folders in the notes folder it can't write to (just the folders, not the files in them) and warns in its log about any it still can't.
-
-Links between notes and to attachments keep working, because Joplin exports them as relative paths. Tags and created and updated dates come from the front matter, which stays at the top of each file. When you share a notebook, the other person can open the pictures its notes use, and nothing else in `_resources`.
 
 Any other folder of Markdown files can be copied in the same way, an Obsidian vault included: `[[wiki links]]` and `#tags` carry over. Obsidian's `![[picture.png]]` embeds aren't supported yet; standard `![](picture.png)` images are.
 
@@ -138,6 +152,7 @@ Any other folder of Markdown files can be copied in the same way, an Obsidian va
       Customer visits/          ← notebooks can hold notebooks
       _attachments/             ← pictures and files added to notes in this notebook
     .trash/                     ← deleted notes, until the trash is emptied
+    .joplin-import/             ← Joplin's original files, kept after converting them
 /config                         ← the App data folder
   dogear.db                     ← accounts, sharing, version history, the search index
   secret.key                    ← encrypts two-step sign-in secrets; keep it with dogear.db
