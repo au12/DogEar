@@ -1,7 +1,7 @@
 node_modules/
 web/dist/
 server/dist/
-data/
+/data/
 coverage/
 *.db
 *.db-shm

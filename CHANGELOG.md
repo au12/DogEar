@@ -2,7 +2,8 @@
 
 ## 1.2.1 (2026-12-05)
 
-- The Android app is signed with DogEar's own release key; 1.2.0's APK was signed with the public development key. If you installed 1.2.0 on your phone, let it sync, uninstall it and install this one. From now on, new versions install over the old one.
+- The first GitHub release of 1.2, with everything listed under 1.2.0. The 1.2.0 build of the Android app failed (part of its source was missing from the repository), so 1.2.0 got a Docker image but no GitHub release or APK.
+- The Android app is signed with DogEar's own release key.
 - The signing instructions in `android/README.md` set the secrets up with the GitHub CLI.
 
 ## 1.2.0 (2026-12-05)
