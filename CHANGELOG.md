@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.2.1 (2026-12-05)
+
+- The Android app is signed with DogEar's own release key; 1.2.0's APK was signed with the public development key. If you installed 1.2.0 on your phone, let it sync, uninstall it and install this one. From now on, new versions install over the old one.
+- The signing instructions in `android/README.md` set the secrets up with the GitHub CLI.
+
 ## 1.2.0 (2026-12-05)
 
 - A rich-text editor, now the default on the web: write the way you would in Evernote, with a toolbar (on a phone, a bar above the keyboard) for text styles, bold, italic, strikethrough, highlight, code, checklists, lists, quotes, code blocks, links, links to other notes, tables, dividers, pictures and formulas. Notes are still plain Markdown: only the blocks you edit are rewritten, and everything else stays exactly as it was. **Edit as Markdown** in a note's menu switches to the Markdown editor (and back).

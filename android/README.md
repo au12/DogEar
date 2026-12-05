@@ -41,30 +41,29 @@ on an emulator, followed by a few thousand random taps (`adb shell monkey`); see
 ## Signing
 
 Android only installs an update over an app signed with the same key, so releases need one key
-that stays the same forever. CI signs the APK with the key in these four repository secrets
-(**Settings → Secrets and variables → Actions → New repository secret**):
+that stays the same forever. CI signs the APK with the key in four repository secrets:
+`ANDROID_KEYSTORE_BASE64` (the keystore file, base64-encoded), `ANDROID_KEYSTORE_PASSWORD`,
+`ANDROID_KEY_ALIAS` and `ANDROID_KEY_PASSWORD`.
 
-| Secret | What goes in it |
-|---|---|
-| `ANDROID_KEYSTORE_BASE64` | The keystore file, base64-encoded |
-| `ANDROID_KEYSTORE_PASSWORD` | The keystore's password |
-| `ANDROID_KEY_ALIAS` | The key's alias (`dogear` below) |
-| `ANDROID_KEY_PASSWORD` | The key's password (the same as the keystore's below) |
-
-To make the key, once (any machine with Java; keep the file and the password somewhere safe,
-because losing them means everyone has to uninstall and reinstall the app):
+To set them up, once, with Java and the [GitHub CLI](https://cli.github.com) (`gh auth login`
+first). Run it outside the repository folder, and keep the file and the password somewhere
+safe: losing either means everyone has to uninstall and reinstall the app.
 
 ```sh
 keytool -genkeypair -v -keystore dogear-release.jks -alias dogear \
   -keyalg RSA -keysize 4096 -validity 10000 -dname "CN=DogEar"
-base64 -w0 dogear-release.jks     # on macOS: base64 -i dogear-release.jks
+
+base64 -i dogear-release.jks | gh secret set ANDROID_KEYSTORE_BASE64 -R au12/DogEar   # Linux: base64 -w0 dogear-release.jks | …
+gh secret set ANDROID_KEYSTORE_PASSWORD -R au12/DogEar    # paste the password when it asks
+gh secret set ANDROID_KEY_PASSWORD -R au12/DogEar         # the same password
+gh secret set ANDROID_KEY_ALIAS -R au12/DogEar --body dogear
 ```
 
-Paste the base64 output into `ANDROID_KEYSTORE_BASE64`, and the password you chose into both
-password secrets. Locally, the same four values can go in environment variables
-(`DOGEAR_KEYSTORE` with the path to the file, `DOGEAR_KEYSTORE_PASSWORD`, `DOGEAR_KEY_ALIAS`,
-`DOGEAR_KEY_PASSWORD`) or in `android/keystore.properties` (`storeFile`, `storePassword`,
-`keyAlias`, `keyPassword`), which git ignores.
+(In the browser, the same secrets go under **Settings → Secrets and variables → Actions**.)
+Locally, the same four values can go in environment variables (`DOGEAR_KEYSTORE` with the path
+to the file, `DOGEAR_KEYSTORE_PASSWORD`, `DOGEAR_KEY_ALIAS`, `DOGEAR_KEY_PASSWORD`) or in
+`android/keystore.properties` (`storeFile`, `storePassword`, `keyAlias`, `keyPassword`), which
+git ignores.
 
 Without the secrets, CI signs with `app/debug.keystore`, a development key that is in this
 repository on purpose (password `android`) so that development builds can update each other.

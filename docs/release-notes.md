@@ -1,11 +1,11 @@
-**Write without Markdown.** Notes now open in a rich-text editor: a toolbar (on a phone, a bar above the keyboard) for text styles, bold, highlight, checklists, lists, quotes, links, tables, pictures and formulas, and what you see is the note. It's still saved as plain Markdown, and only the blocks you edit are rewritten. If you'd rather type Markdown, choose **Edit as Markdown** in a note's menu.
+The Android app, now signed with DogEar's own release key. Download `DogEar-1.2.1.apk` below on your phone and open it.
 
-**Math.** `$…$` and `$$…$$` formulas in LaTeX are typeset as you write, in the reading view and on the phone, with a formula editor that has keys for fractions, roots, powers and symbols. Joplin notes with math come across as they are.
+If you installed 1.2.0's APK, let it sync, then uninstall it before installing this one: 1.2.0 was signed with a development key, and Android won't put an app signed with a different key over it. Your notes are on the server, so nothing is lost. From now on, new versions install over the old one.
 
-**An Android app.** Download `DogEar-1.2.0.apk` below on your phone, open it, and sign in with your server's address. Your notes are kept on the phone for offline use and sync both ways, with the same editor and live editing. See [Android app](https://github.com/au12/DogEar#android-app) in the README.
+Everything new in 1.2 (the rich-text editor, math and the Android app) is described in the [1.2.0 release](https://github.com/au12/DogEar/releases/tag/v1.2.0).
 
 ```
-docker pull ghcr.io/au12/dogear:1.2.0
+docker pull ghcr.io/au12/dogear:1.2.1
 ```
 
 See the [changelog](https://github.com/au12/DogEar/blob/main/CHANGELOG.md).
