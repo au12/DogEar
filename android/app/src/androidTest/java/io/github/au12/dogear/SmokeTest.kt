@@ -115,7 +115,7 @@ class SmokeTest {
         backTo("All notes")
 
         // A new note: title, then text, written with the keyboard.
-        find(By.text("New note"), "The New note button").click()
+        find(By.desc("New note"), "The New note button").click()
         Thread.sleep(2_500)
         inst.sendStringSync("Phone test")
         device.pressEnter()

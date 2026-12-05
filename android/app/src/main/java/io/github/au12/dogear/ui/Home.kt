@@ -198,7 +198,8 @@ fun NotesScreen(repo: Repo, nav: Nav, view: String, snackbar: SnackbarHostState)
                         },
                         containerColor = p.fold,
                         contentColor = androidx.compose.ui.graphics.Color.White,
-                        icon = { Icon(Icons.Outlined.EditNote, null) },
+                        // Material hides the button's text from screen readers (it animates); the icon names it.
+                        icon = { Icon(Icons.Outlined.EditNote, "New note") },
                         text = { Text("New note", fontWeight = FontWeight.Bold) },
                         shape = RoundedCornerShape(16.dp),
                     )
