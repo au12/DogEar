@@ -368,7 +368,14 @@ function AppearancePanel() {
           ['narrow', 'Comfortable'],
           ['wide', 'Wide'],
         ])}
-        <small>Applies on this device.</small>
+      </div>
+      <div class="field">
+        <span>Note position</span>
+        {seg('align', [
+          ['left', 'Left'],
+          ['center', 'Centered'],
+        ])}
+        <small>Where a note sits on a wide screen. These settings apply on this device.</small>
       </div>
     </div>
   );

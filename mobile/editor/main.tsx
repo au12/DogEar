@@ -42,6 +42,7 @@ export interface OpenConfig {
   notePath: string;
   theme?: 'light' | 'dark';
   textSize?: 'small' | 'normal' | 'large';
+  align?: 'left' | 'center';
   focus?: boolean;
 }
 
@@ -184,10 +185,11 @@ function disconnect(s: Session): void {
 
 // ---------------------------------------------------------------- opening and closing
 
-function applyLook(cfg: Pick<OpenConfig, 'theme' | 'textSize'>): void {
+function applyLook(cfg: Pick<OpenConfig, 'theme' | 'textSize' | 'align'>): void {
   const root = document.documentElement;
   if (cfg.theme) root.dataset.theme = cfg.theme;
   if (cfg.textSize) root.dataset.size = cfg.textSize;
+  if (cfg.align) root.dataset.align = cfg.align;
 }
 
 function fileSrc(cfg: OpenConfig, src: string): string | null {
@@ -366,7 +368,7 @@ const api = {
     readOnly.value = ro;
     current?.editor.setReadOnly(ro);
   },
-  setLook: (cfg: Pick<OpenConfig, 'theme' | 'textSize'>) => applyLook(cfg),
+  setLook: (cfg: Pick<OpenConfig, 'theme' | 'textSize' | 'align'>) => applyLook(cfg),
   setNotes: (titles: string[]) => {
     noteTitles.value = titles;
   },

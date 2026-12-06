@@ -105,6 +105,7 @@ fun NoteScreen(repo: Repo, nav: Nav, id: String, focusBody: Boolean, initialText
     val me by repo.me.collectAsState()
     val theme by repo.prefs.theme.collectAsState()
     val textSize by repo.prefs.textSize.collectAsState()
+    val align by repo.prefs.align.collectAsState()
     val note = notes[id]
     val folders by repo.folders.collectAsState()
     var status by remember { mutableStateOf("loading") }
@@ -205,6 +206,7 @@ fun NoteScreen(repo: Repo, nav: Nav, id: String, focusBody: Boolean, initialText
             put("notePath", n.path)
             put("theme", if (dark) "dark" else "light")
             put("textSize", textSize)
+            put("align", align)
             put("focus", focusBody && !isNew)
         }
         bridge.call("setNotes", JsonArray(repo.notes.value.values.map { JsonPrimitive(it.title) }.distinct().take(5000)))
@@ -219,8 +221,8 @@ fun NoteScreen(repo: Repo, nav: Nav, id: String, focusBody: Boolean, initialText
         onDispose { repo.onNoteOnServer = null }
     }
 
-    LaunchedEffect(dark, textSize) {
-        bridge.call("setLook", buildJsonObject { put("theme", if (dark) "dark" else "light"); put("textSize", textSize) })
+    LaunchedEffect(dark, textSize, align) {
+        bridge.call("setLook", buildJsonObject { put("theme", if (dark) "dark" else "light"); put("textSize", textSize); put("align", align) })
     }
 
     // Leaving the note or the app: save now.

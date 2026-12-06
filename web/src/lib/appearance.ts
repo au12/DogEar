@@ -4,15 +4,17 @@ export interface Appearance {
   theme: 'system' | 'light' | 'dark';
   size: 'small' | 'medium' | 'large';
   width: 'narrow' | 'wide';
+  /** Where a note's column sits on a wide screen. */
+  align: 'left' | 'center';
 }
 
 const KEY = 'dogear.appearance';
 
 function load(): Appearance {
   try {
-    return { theme: 'system', size: 'medium', width: 'narrow', ...(JSON.parse(localStorage.getItem(KEY) ?? '{}') as Partial<Appearance>) };
+    return { theme: 'system', size: 'medium', width: 'narrow', align: 'left', ...(JSON.parse(localStorage.getItem(KEY) ?? '{}') as Partial<Appearance>) };
   } catch {
-    return { theme: 'system', size: 'medium', width: 'narrow' };
+    return { theme: 'system', size: 'medium', width: 'narrow', align: 'left' };
   }
 }
 
@@ -25,6 +27,7 @@ function paint(a: Appearance): void {
   root.dataset.theme = dark ? 'dark' : 'light';
   root.dataset.size = a.size;
   root.dataset.width = a.width;
+  root.dataset.align = a.align;
   const meta = document.querySelector('meta[name="theme-color"]');
   meta?.setAttribute('content', dark ? '#15171c' : '#ecedea');
 }

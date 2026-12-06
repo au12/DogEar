@@ -10,7 +10,7 @@ export const editorTheme = EditorView.theme({
   '.cm-content': {
     padding: '4px var(--page-pad) 45vh',
     maxWidth: 'calc(var(--measure) + var(--page-pad) * 2)',
-    margin: '0 auto',
+    margin: '0 auto 0 var(--col-start)',
     caretColor: 'var(--caret)',
     wordBreak: 'break-word',
   },

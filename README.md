@@ -129,7 +129,7 @@ On your phone, download `DogEar-<version>.apk` from the [latest release](https:/
 - Write in a note at the same time as someone else, with their cursor.
 - Pictures from the phone, scaled to a sensible size before they're uploaded.
 - Share text or a link from any app to make a note of it, or long-press the app icon for **New note**.
-- Notebooks, dog-ears, search (on the phone when you're offline), the trash, dark mode and three text sizes.
+- Notebooks, dog-ears, search (on the phone when you're offline), the trash, dark mode, three text sizes, and notes at the left or in the middle of a wide screen.
 
 If your server asks everyone to use two-step sign-in, set it up on the web first; after that the app asks for the code. Building the app yourself, and signing it: [android/README.md](android/README.md).
 

@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.2.3 (2026-12-06)
+
+- Notes sit at the left of the page on a wide screen, instead of in the middle. To have them in the middle again, choose **Centered** under **Note position** in Settings, Appearance (in the Android app: Settings, Note position on wide screens).
+- Android: the New note button has a name for screen readers.
+
 ## 1.2.2 (2026-12-05)
 
 - Android: Back closes the notebook drawer. It used to go past it and close the app.

@@ -84,10 +84,17 @@ body {
   overscroll-behavior-y: contain;
 }
 
+/* On a screen wider than the note: at the left, or in the middle (the app's settings). */
+:root {
+  --col-start: 0px;
+}
+:root[data-align='center'] {
+  --col-start: auto;
+}
 #note {
   padding: 6px 20px 0;
   max-width: 46rem;
-  margin: 0 auto;
+  margin: 0 auto 0 var(--col-start);
 }
 .rich-doc {
   min-height: calc(100vh - 40px);

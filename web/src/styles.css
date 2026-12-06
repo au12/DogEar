@@ -85,6 +85,9 @@
 :root[data-size='small'] { --note-size: 15.5px; }
 :root[data-size='large'] { --note-size: 19px; }
 :root[data-width='wide'] { --measure: 60rem; }
+/* A note's column starts at the left of the page, or sits in the middle (Settings, Appearance). */
+:root { --col-start: 0px; }
+:root[data-align='center'] { --col-start: auto; }
 
 * { box-sizing: border-box; }
 html, body { margin: 0; height: 100%; }
@@ -346,7 +349,7 @@ a { color: var(--link); }
 .page-spine { position: absolute; left: 0; top: 0; bottom: 0; width: 3px; background: var(--c); opacity: .85; animation: spine-in .9s cubic-bezier(.2,.7,.2,1); transform-origin: top; z-index: 1; }
 @keyframes spine-in { from { transform: scaleY(0); } }
 
-.title-wrap { max-width: calc(var(--measure) + var(--page-pad) * 2); width: 100%; margin: 0 auto; padding: 22px var(--page-pad) 4px; }
+.title-wrap { max-width: calc(var(--measure) + var(--page-pad) * 2); width: 100%; margin: 0 auto 0 var(--col-start); padding: 22px var(--page-pad) 4px; }
 .title-input {
   width: 100%; border: 0; background: transparent; padding: 0; margin: 0; resize: none; overflow: hidden;
   font-size: calc(var(--note-size) * 1.85); font-weight: 750; line-height: 1.18; letter-spacing: -0.018em; color: var(--ink);
@@ -357,16 +360,16 @@ a { color: var(--link); }
 .note-meta .tag-chip { color: var(--ink-2); background: var(--tag-bg); border: 0; border-radius: 4px; padding: 1px 6px; font-size: 12px; }
 .note-meta .tag-chip:hover { background: var(--press); }
 
-.toolbar { display: flex; align-items: center; gap: 1px; max-width: calc(var(--measure) + var(--page-pad) * 2); width: 100%; margin: 6px auto 4px; padding: 0 calc(var(--page-pad) - 8px); flex-wrap: wrap; }
+.toolbar { display: flex; align-items: center; gap: 1px; max-width: calc(var(--measure) + var(--page-pad) * 2); width: 100%; margin: 6px auto 4px var(--col-start); padding: 0 calc(var(--page-pad) - 8px); flex-wrap: wrap; }
 .toolbar .icon-btn { width: 30px; height: 30px; }
 .toolbar .icon-btn svg { width: 16px; height: 16px; }
 .toolbar .tsep { width: 1px; height: 18px; background: var(--rule); margin: 0 6px; }
 .editor-host { flex: 1; min-height: 0; position: relative; }
 .editor-host .cm-editor { height: 100%; }
 .rich-editor-host { flex: 1 0 auto; }
-.rich-editor-host .rich-doc { max-width: calc(var(--measure) + var(--page-pad) * 2); margin: 0 auto; padding: 10px var(--page-pad) 30vh; min-height: 50vh; }
+.rich-editor-host .rich-doc { max-width: calc(var(--measure) + var(--page-pad) * 2); margin: 0 auto 0 var(--col-start); padding: 10px var(--page-pad) 30vh; min-height: 50vh; }
 /* The rich editor's toolbar stays at the top while the note scrolls, like a word processor's. */
-.rich-toolbar { position: sticky; top: 0; z-index: 6; background: var(--paper); margin: 0 auto 8px; padding-top: 6px; padding-bottom: 6px; box-shadow: 0 1px 0 var(--rule); }
+.rich-toolbar { position: sticky; top: 0; z-index: 6; background: var(--paper); margin: 0 auto 8px var(--col-start); padding-top: 6px; padding-bottom: 6px; box-shadow: 0 1px 0 var(--rule); }
 .rich-toolbar .style-pick {
   display: inline-flex; align-items: center; justify-content: space-between; gap: 6px; min-width: 112px; height: 30px; padding: 0 8px 0 10px;
   border: 1px solid var(--rule); border-radius: var(--r-s); background: transparent; color: var(--ink-2);
@@ -386,6 +389,7 @@ a { color: var(--link); }
 .mobile-bar .grow { flex: 1; }
 
 .banner { margin: 0 auto 8px; max-width: calc(var(--measure) + var(--page-pad) * 2); width: calc(100% - 2 * var(--page-pad)); padding: 10px 14px; border-radius: var(--r-m); background: var(--leaf); border: 1px solid var(--rule); color: var(--ink-2); font-size: 13.5px; display: flex; gap: 10px; align-items: center; }
+:root:not([data-align='center']) .banner { margin-left: var(--page-pad); max-width: var(--measure); }
 .banner svg { width: 16px; height: 16px; flex: none; color: var(--pencil); }
 .banner .btn { margin-left: auto; }
 
@@ -396,7 +400,7 @@ a { color: var(--link); }
 .keys { display: grid; grid-template-columns: auto auto; gap: 6px 14px; font-size: 13px; text-align: left; margin-top: 8px; }
 .keys kbd { font-family: var(--font); font-size: 12px; padding: 2px 6px; border: 1px solid var(--rule-strong); border-bottom-width: 2px; border-radius: 5px; background: var(--paper); color: var(--ink-2); justify-self: end; }
 
-.backlinks { max-width: calc(var(--measure) + var(--page-pad) * 2); margin: 0 auto; padding: 18px var(--page-pad) 120px; width: 100%; }
+.backlinks { max-width: calc(var(--measure) + var(--page-pad) * 2); margin: 0 auto 0 var(--col-start); padding: 18px var(--page-pad) 120px; width: 100%; }
 .backlinks h3 { font-size: 13px; color: var(--pencil); margin: 0 0 8px; font-weight: 650; }
 .backlinks button { display: block; width: 100%; text-align: left; border: 0; background: transparent; padding: 8px 10px; border-radius: var(--r-s); }
 .backlinks button:hover { background: var(--hover); }
@@ -404,7 +408,7 @@ a { color: var(--link); }
 .backlinks button span { display: block; color: var(--pencil); font-size: 12.5px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 
 /* rendered (read) view */
-.prose { max-width: calc(var(--measure) + var(--page-pad) * 2); margin: 0 auto; padding: 8px var(--page-pad) 40px; font-size: var(--note-size); line-height: 1.62; overflow-wrap: anywhere; }
+.prose { max-width: calc(var(--measure) + var(--page-pad) * 2); margin: 0 auto 0 var(--col-start); padding: 8px var(--page-pad) 40px; font-size: var(--note-size); line-height: 1.62; overflow-wrap: anywhere; }
 .prose > :first-child { margin-top: 0; }
 .prose h1, .prose h2, .prose h3, .prose h4 { line-height: 1.25; letter-spacing: -0.012em; margin: 1.4em 0 0.45em; }
 .prose h1 { font-size: 1.7em; } .prose h2 { font-size: 1.38em; } .prose h3 { font-size: 1.16em; } .prose h4 { font-size: 1em; }

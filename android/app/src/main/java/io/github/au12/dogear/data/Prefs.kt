@@ -32,6 +32,14 @@ class Prefs(context: Context) {
         _textSize.value = v
     }
 
+    /** Where a note's column sits when the screen is wider than it (a tablet, or sideways): left or center. */
+    private val _align = MutableStateFlow(sp.getString("align", "left") ?: "left")
+    val align: StateFlow<String> = _align
+    fun setAlign(v: String) {
+        sp.edit().putString("align", v).apply()
+        _align.value = v
+    }
+
     /** Keep every note on the phone (not just the ones opened), so all of them work offline. */
     private val _keepAll = MutableStateFlow(sp.getBoolean("keepAll", true))
     val keepAll: StateFlow<Boolean> = _keepAll

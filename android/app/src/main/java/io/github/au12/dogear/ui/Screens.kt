@@ -235,6 +235,7 @@ fun SettingsScreen(repo: Repo, nav: Nav) {
     val me by repo.me.collectAsState()
     val theme by repo.prefs.theme.collectAsState()
     val size by repo.prefs.textSize.collectAsState()
+    val align by repo.prefs.align.collectAsState()
     val keepAll by repo.prefs.keepAll.collectAsState()
     val sync by repo.sync.collectAsState()
     var signingOut by remember { mutableStateOf(false) }
@@ -261,6 +262,7 @@ fun SettingsScreen(repo: Repo, nav: Nav) {
             SectionLabel("Look", Modifier.padding(top = 12.dp))
             Choice("Theme", listOf("system" to "System", "light" to "Light", "dark" to "Dark"), theme) { repo.prefs.setTheme(it) }
             Choice("Text size in notes", listOf("small" to "Small", "normal" to "Normal", "large" to "Large"), size) { repo.prefs.setTextSize(it) }
+            Choice("Note position on wide screens", listOf("left" to "Left", "center" to "Centered"), align) { repo.prefs.setAlign(it) }
             SectionLabel("Offline", Modifier.padding(top = 12.dp))
             Row(Modifier.fillMaxWidth().clickableRow { repo.prefs.setKeepAll(!keepAll) }.padding(horizontal = 20.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
                 Column(Modifier.weight(1f)) {
