@@ -38,13 +38,34 @@ class SmokeTest {
 
     private val shots = java.io.File(inst.targetContext.getExternalFilesDir(null), "shots").apply { mkdirs() }
 
+    /**
+     * A freshly started emulator is often too busy for its own launcher or System UI, and Android
+     * puts "… isn't responding" over everything (the app included). Wait it out.
+     */
+    private fun dismissSystemDialogs() {
+        if (!device.hasObject(By.textContains("t responding"))) return
+        (device.findObject(By.text("Wait")) ?: device.findObject(By.text("Close app")))?.click()
+        Thread.sleep(500)
+    }
+
     private fun waitFor(text: String, ms: Long = 30_000) {
-        assertTrue("“$text” didn't appear", device.wait(Until.hasObject(By.textContains(text)), ms))
+        val until = System.currentTimeMillis() + ms
+        while (System.currentTimeMillis() < until) {
+            dismissSystemDialogs()
+            if (device.wait(Until.hasObject(By.textContains(text)), 2_000)) return
+        }
+        throw AssertionError("“$text” didn't appear")
     }
 
     /** Waits for something on screen and returns it. */
-    private fun find(selector: BySelector, what: String, ms: Long = 30_000): UiObject2 =
-        device.wait(Until.findObject(selector), ms) ?: throw AssertionError("$what didn't appear")
+    private fun find(selector: BySelector, what: String, ms: Long = 30_000): UiObject2 {
+        val until = System.currentTimeMillis() + ms
+        while (System.currentTimeMillis() < until) {
+            dismissSystemDialogs()
+            device.wait(Until.findObject(selector), 2_000)?.let { return it }
+        }
+        throw AssertionError("$what didn't appear")
+    }
 
     /** Presses Back until [text] shows (the keyboard takes one press), never past it out of the app. */
     private fun backTo(text: String) {

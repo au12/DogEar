@@ -190,6 +190,7 @@ jobs:
           # Each line runs on its own. A failed phone test still collects its screenshots and
           # logs (android-device-logs) and runs the random taps, then fails the job at the end.
           script: |
+            adb shell settings put global hide_error_dialogs 1 || true
             ./gradlew --no-daemon connectedDebugAndroidTest -Pandroid.testInstrumentationRunnerArguments.server=http://10.0.2.2:3643 -Pandroid.injected.androidTest.leaveApksInstalledAfterRun=true || touch ../test-failed
             adb pull /sdcard/Android/data/io.github.au12.dogear/files/shots ../shots || true
             adb shell monkey -p io.github.au12.dogear --pct-syskeys 0 --pct-appswitch 2 --throttle 150 -s 20261205 -v 3000 > monkey.log 2>&1 || true
