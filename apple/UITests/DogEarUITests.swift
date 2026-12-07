@@ -36,28 +36,25 @@ final class DogEarUITests: XCTestCase {
         _ = note("Groceries", timeout: 60)
         shot("list")
 
-        // Read a note with formulas.
-        tap(note("Diffraction limit"))
-        waitForEditor()
-        shot("note")
-
+        // A notebook, and a note in it.
         #if os(iOS)
         if isPhone {
-            // The notebooks.
-            back()
             back()
             _ = notebook("Household")
             shot("notebooks")
         }
         #endif
         tap(notebook("Household"))
-        _ = note("Groceries")
+        tap(note("Groceries"))
+        waitForEditor()
+        shot("checklist")
 
         // Write a new note, and check it reaches the server.
         let token = "uitest\(Int(Date().timeIntervalSince1970))"
         #if os(macOS)
         app.typeKey("n", modifierFlags: .command)
         #else
+        if isPhone { back() }
         tap(app.buttons["New note"].firstMatch)
         #endif
         let title = app.textFields["Title"].firstMatch
@@ -74,17 +71,21 @@ final class DogEarUITests: XCTestCase {
         shot("writing")
         XCTAssertTrue(serverHasNote(containing: token), "The new note didn't reach the server")
 
-        // Dark mode.
+        // A note with formulas, last: its page is big, so nothing is looked up on screen after it.
+        #if os(iOS)
+        if isPhone {
+            back()
+            back()
+        }
+        #endif
+        tap(row("list:All notes", timeout: 15))
+        tap(note("Diffraction limit"))
+        waitForEditor()
+        shot("note")
         #if os(iOS)
         XCUIDevice.shared.appearance = .dark
-        if isPhone { back() }
-        tap(note("Groceries"))
-        waitForEditor()
+        sleep(3)
         shot("dark")
-        #else
-        tap(note("Groceries"))
-        waitForEditor()
-        shot("checklist")
         #endif
     }
 
@@ -153,16 +154,11 @@ final class DogEarUITests: XCTestCase {
     }
     #endif
 
-    /// The note editor page has drawn the note.
+    /// The note editor page is there and has had time to draw the note. (Nothing inside the page
+    /// is looked up: with formulas it has thousands of elements, and that takes minutes.)
     private func waitForEditor() {
-        let web = app.webViews.firstMatch
-        XCTAssertTrue(web.waitForExistence(timeout: 20), "No note editor")
-        let deadline = Date().addingTimeInterval(20)
-        while Date() < deadline {
-            if web.staticTexts.count > 0 || web.textViews.count > 0 { break }
-            Thread.sleep(forTimeInterval: 0.5)
-        }
-        sleep(1)
+        XCTAssertTrue(app.webViews.firstMatch.waitForExistence(timeout: 20), "No note editor")
+        sleep(4)
     }
 
     private func shot(_ name: String) {

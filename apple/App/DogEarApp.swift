@@ -26,7 +26,7 @@ struct DogEarApp: App {
                 .environment(model.prefs)
                 .onOpenURL { url in Shortcuts.handle(url) }
         }
-        .onChange(of: phase) { _, p in
+        .onChange(of: phase, initial: true) { _, p in
             #if os(iOS)
             model.repo.setForeground(p == .active)
             #else
