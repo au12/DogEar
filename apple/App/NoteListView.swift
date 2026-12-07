@@ -136,13 +136,13 @@ struct NoteListView: View {
         .refreshable { await repo.syncOnce() }
         .toolbar { toolbar }
         .onReceive(NotificationCenter.default.publisher(for: .dogearFocusSearch)) { _ in searchFocused = true }
+        #if os(iOS)
         .safeAreaInset(edge: .top, spacing: 0) {
-            #if os(iOS)
             if !subtitle.isEmpty {
                 Text(subtitle).font(.caption).foregroundStyle(Color.pencil).frame(maxWidth: .infinity, alignment: .leading).padding(.horizontal, 20).padding(.bottom, 4)
             }
-            #endif
         }
+        #endif
         .alert("Rename note", isPresented: Binding(get: { renaming != nil }, set: { if !$0 { renaming = nil } })) {
             TextField("Title", text: $name)
             Button("Rename") {

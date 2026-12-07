@@ -301,6 +301,16 @@ jobs:
             DogEar-*.ipa
             DogEar-*-mac.zip
           retention-days: 30
+      - name: Publish what a failed run showed (branch "ci-apple-failure-mac")
+        if: failure() && github.ref == 'refs/heads/main' && github.event_name == 'push' && hashFiles('shots-apple/*') != ''
+        run: |
+          cd shots-apple
+          git init -q -b ci-apple-failure-mac
+          git config user.name "github-actions[bot]"
+          git config user.email "41898499+github-actions[bot]@users.noreply.github.com"
+          git add -A
+          git commit -qm "What the app tests saw at ${GITHUB_SHA::7}"
+          git push -qf "https://x-access-token:${{ secrets.GITHUB_TOKEN }}@github.com/${GITHUB_REPOSITORY}.git" ci-apple-failure-mac
       - if: always()
         uses: actions/upload-artifact@v4
         with:
@@ -364,6 +374,16 @@ jobs:
       - name: Collect the screenshots
         if: always()
         run: sh apple/scripts/ci-results.sh ios
+      - name: Publish what a failed run showed (branch "ci-apple-failure-ios")
+        if: failure() && github.ref == 'refs/heads/main' && github.event_name == 'push' && hashFiles('shots-apple/*') != ''
+        run: |
+          cd shots-apple
+          git init -q -b ci-apple-failure-ios
+          git config user.name "github-actions[bot]"
+          git config user.email "41898499+github-actions[bot]@users.noreply.github.com"
+          git add -A
+          git commit -qm "What the app tests saw at ${GITHUB_SHA::7}"
+          git push -qf "https://x-access-token:${{ secrets.GITHUB_TOKEN }}@github.com/${GITHUB_REPOSITORY}.git" ci-apple-failure-ios
       - if: always()
         uses: actions/upload-artifact@v4
         with:
@@ -380,11 +400,11 @@ jobs:
             ${{ runner.temp }}/*.log
           retention-days: 14
 
-  # The Apple apps' screenshots: on the "screenshots-apple" branch (used by the README) when
-  # both test jobs passed, else what the failing tests saw on "ci-apple-failure".
+  # The Apple apps' screenshots, on the "screenshots-apple" branch (used by the README), when
+  # both test jobs passed. (A failed job keeps what it saw on ci-apple-failure-mac or -ios.)
   apple-screenshots:
     needs: [apple-mac, apple-ios]
-    if: always() && github.ref == 'refs/heads/main' && github.event_name == 'push' && needs.apple-mac.result != 'skipped'
+    if: github.ref == 'refs/heads/main' && github.event_name == 'push'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/download-artifact@v4
@@ -396,12 +416,8 @@ jobs:
       - name: Publish
         run: |
           [ -n "$(ls shots/*.png 2>/dev/null)" ] || { echo "No screenshots"; exit 0; }
-          if [ "${{ needs.apple-mac.result }}" = "success" ] && [ "${{ needs.apple-ios.result }}" = "success" ]; then
-            branch=screenshots-apple
-            rm -f shots/failure-*.png shots/*.txt
-          else
-            branch=ci-apple-failure
-          fi
+          branch=screenshots-apple
+          rm -f shots/failure-*.png shots/*.txt
           cd shots
           git init -q -b "$branch"
           git config user.name "github-actions[bot]"
