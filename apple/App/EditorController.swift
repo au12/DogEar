@@ -320,8 +320,8 @@ extension WKWebView {
         }
         if let cls { object_setClass(content, cls) }
         // iPad: no shortcut bar over the keyboard either.
-        (content as? UIResponder)?.inputAssistantItem.leadingBarButtonGroups = []
-        (content as? UIResponder)?.inputAssistantItem.trailingBarButtonGroups = []
+        content.inputAssistantItem.leadingBarButtonGroups = []
+        content.inputAssistantItem.trailingBarButtonGroups = []
     }
 }
 #endif
