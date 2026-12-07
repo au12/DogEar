@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Copies the screenshots attached to test results (xcresulttool export attachments output)
-into a folder, named as the tests named them: export-screenshots.py <exported dir> <out dir>."""
+into a folder, named as the tests named them, and what the screen showed when a test failed
+(failure-<prefix>-<n>.png): export-screenshots.py <exported dir> <out dir> [prefix]."""
 import json
 import pathlib
 import re
@@ -8,16 +9,25 @@ import shutil
 import sys
 
 src, out = pathlib.Path(sys.argv[1]), pathlib.Path(sys.argv[2])
+prefix = sys.argv[3] if len(sys.argv) > 3 else "test"
 out.mkdir(parents=True, exist_ok=True)
 manifest = src / "manifest.json"
 if not manifest.exists():
     raise SystemExit(f"No manifest in {src}")
+snapshots = 0
 for test in json.loads(manifest.read_text()):
     for a in test.get("attachments", []):
         exported = a.get("exportedFileName")
-        if not exported or not exported.lower().endswith(".png"):
+        if not exported:
             continue
         name = a.get("suggestedHumanReadableName") or exported
+        if name.startswith("UI Snapshot") and (src / exported).read_bytes()[:8] == b"\x89PNG\r\n\x1a\n":
+            # What the screen showed when a test failed (for the CI debug branch).
+            snapshots += 1
+            shutil.copy(src / exported, out / f"failure-{prefix}-{snapshots}.png")
+            continue
+        if not exported.lower().endswith(".png"):
+            continue
         # "iphone-list_0_6B3C….png" -> "iphone-list.png"
         name = re.sub(r"_\d+_[0-9A-Fa-f-]{8,}\.png$", ".png", name)
         if not name.lower().endswith(".png"):

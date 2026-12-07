@@ -307,7 +307,7 @@ jobs:
           for r in ios mac; do
             if [ -d "$RUNNER_TEMP/$r.xcresult" ]; then
               xcrun xcresulttool export attachments --path "$RUNNER_TEMP/$r.xcresult" --output-path "$RUNNER_TEMP/attachments-$r" > /dev/null \
-                && python3 apple/scripts/export-screenshots.py "$RUNNER_TEMP/attachments-$r" shots-apple || true
+                && python3 apple/scripts/export-screenshots.py "$RUNNER_TEMP/attachments-$r" shots-apple "$r" || true
             fi
           done
       - name: What went wrong in the app tests
@@ -355,6 +355,7 @@ jobs:
       - name: Publish the screenshots (branch "screenshots-apple", used by the README)
         if: github.ref == 'refs/heads/main' && github.event_name == 'push' && hashFiles('shots-apple/*.png') != ''
         run: |
+          rm -f shots-apple/failure-*.png
           cd shots-apple
           git init -q -b screenshots-apple
           git config user.name "github-actions[bot]"
@@ -362,6 +363,16 @@ jobs:
           git add *.png
           git commit -qm "Screenshots of the iPhone, iPad and Mac apps at ${GITHUB_SHA::7}"
           git push -qf "https://x-access-token:${{ secrets.GITHUB_TOKEN }}@github.com/${GITHUB_REPOSITORY}.git" screenshots-apple
+      - name: Publish what a failed run showed (branch "ci-apple-failure")
+        if: failure() && github.ref == 'refs/heads/main' && github.event_name == 'push' && hashFiles('shots-apple/*.png') != ''
+        run: |
+          cd shots-apple
+          git init -q -b ci-apple-failure
+          git config user.name "github-actions[bot]"
+          git config user.email "41898499+github-actions[bot]@users.noreply.github.com"
+          git add *.png
+          git commit -qm "What the app tests saw at ${GITHUB_SHA::7}"
+          git push -qf "https://x-access-token:${{ secrets.GITHUB_TOKEN }}@github.com/${GITHUB_REPOSITORY}.git" ci-apple-failure
       - if: always()
         uses: actions/upload-artifact@v4
         with:
