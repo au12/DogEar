@@ -168,7 +168,20 @@ struct SidebarView: View {
             Image(systemName: icon)
         }
         .tag(id)
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(spoken(title, count: count))
+        #if os(iOS)
+        .accessibilityAddTraits(.isButton)
+        #endif
         .accessibilityIdentifier("list:\(title)")
+    }
+
+    /// One thing for VoiceOver to read per row: the name, and how many notes are in it.
+    private func spoken(_ name: String, shared: Bool = false, count: Int) -> String {
+        var parts = [name]
+        if shared { parts.append("shared") }
+        if count > 0 { parts.append(Fmt.plural(count, "note")) }
+        return parts.joined(separator: ", ")
     }
 
     private func folderRow(_ f: Folder, _ count: Int) -> some View {
@@ -178,7 +191,7 @@ struct SidebarView: View {
             HStack {
                 Text(repo.folderLabel(f)).lineLimit(1)
                 if !shared && !repo.sharedWith(f).isEmpty {
-                    Image(systemName: "person.2").font(.caption2).foregroundStyle(Color.faint).accessibilityLabel("Shared")
+                    Image(systemName: "person.2").font(.caption2).foregroundStyle(Color.faint)
                 }
                 Spacer()
                 if count > 0 { Text("\(count)").font(.caption).foregroundStyle(Color.faint).monospacedDigit() }
@@ -187,6 +200,11 @@ struct SidebarView: View {
             Image(systemName: shared ? "folder.badge.person.crop" : "folder")
         }
         .tag(ListID.folder(f.id))
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(spoken(repo.folderLabel(f), shared: !shared && !repo.sharedWith(f).isEmpty, count: count))
+        #if os(iOS)
+        .accessibilityAddTraits(.isButton)
+        #endif
         .accessibilityIdentifier("notebook:\(f.name)")
         .contextMenu {
             if writable {

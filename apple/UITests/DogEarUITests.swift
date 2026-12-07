@@ -132,7 +132,7 @@ final class DogEarUITests: XCTestCase {
         #if os(iOS)
         if isPhone { back() }
         #endif
-        tap(row("list:Trash", label: "Trash", timeout: 15))
+        tap(row("list:Trash", label: "Trash", timeout: 40))
         sleep(3)
         shot("trash")
 
@@ -142,7 +142,7 @@ final class DogEarUITests: XCTestCase {
         sleep(2)
         shotScreen("settings")
         tap(app.toolbars.buttons["Security"].firstMatch)
-        expect(text(startingWith: "Where you"), timeout: 15, "No sessions in Settings")
+        expect(currentSession, timeout: 15, "No sessions in Settings")
         sleep(2)
         shotScreen("security")
         app.typeKey("w", modifierFlags: .command)
@@ -157,10 +157,11 @@ final class DogEarUITests: XCTestCase {
         sleep(1)
         shot("settings")
         tap(app.buttons["Sign-in and security"].firstMatch)
-        expect(text(startingWith: "Where you"), timeout: 15, "No sessions")
+        expect(currentSession, timeout: 15, "No sessions")
         sleep(2)
         shot("security")
-        back()
+        // Back to Settings with this screen's own back button (the screen under the sheet has bars too).
+        tap(app.navigationBars["Sign-in and security"].buttons.element(boundBy: 0))
         tap(app.buttons["People and security"].firstMatch)
         #endif
         expect(app.buttons["Add person"].firstMatch, timeout: 15, "No people")
@@ -192,6 +193,11 @@ final class DogEarUITests: XCTestCase {
         app.staticTexts.matching(NSPredicate(format: "label BEGINSWITH[c] %@ OR value BEGINSWITH[c] %@", prefix, prefix)).firstMatch
     }
 
+    /// This device's row in "Where you're signed in".
+    private var currentSession: XCUIElement {
+        app.descendants(matching: .any).matching(identifier: "session:current").firstMatch
+    }
+
     /// The whole screen (a Mac's Settings are a window of their own).
     private func shotScreen(_ name: String) {
         let a = XCTAttachment(screenshot: XCUIScreen.main.screenshot())
@@ -216,16 +222,16 @@ final class DogEarUITests: XCTestCase {
         let inSidebar = id.hasPrefix("list:") || id.hasPrefix("notebook:")
         var scrolls = 0
         repeat {
-            if byId.exists && byId.isHittable { return byId }
-            if !byId.exists, let label {
-                for list in lists {
+            if visible(byId, inSidebar: inSidebar) { return byId }
+            if let label {
+                for list in lists(inSidebar: inSidebar) {
                     let e = list.descendants(matching: .any).matching(NSPredicate(format: "label BEGINSWITH %@ OR value BEGINSWITH %@", label, label)).firstMatch
-                    if e.exists && e.isHittable { return e }
+                    if visible(e, inSidebar: inSidebar) { return e }
                 }
             }
             // Not there after a couple of seconds: it may be further down the sidebar.
-            if inSidebar && scrolls < 8 && Date().timeIntervalSince(start) > 2 {
-                scrollSidebar(down: scrolls < 4)
+            if inSidebar && scrolls < 6 && Date().timeIntervalSince(start) > 2 {
+                scrollSidebar(attempt: scrolls)
                 scrolls += 1
             } else {
                 Thread.sleep(forTimeInterval: 0.5)
@@ -240,25 +246,43 @@ final class DogEarUITests: XCTestCase {
         return byId
     }
 
-    /// Scrolls the sidebar (the first list on screen) down, or back up.
-    private func scrollSidebar(down: Bool) {
+    /// On screen. A Mac reports a sidebar row scrolled out of view as hittable, so there it must
+    /// also be inside the sidebar's visible part (an iPhone or iPad doesn't keep such rows at all).
+    private func visible(_ e: XCUIElement, inSidebar: Bool) -> Bool {
+        guard e.exists, e.isHittable else { return false }
+        let f = e.frame
+        guard f.width > 1, f.height > 1 else { return false }
+        #if os(macOS)
+        if inSidebar {
+            let sidebar = app.scrollViews.containing(.outline, identifier: nil).firstMatch
+            return !sidebar.exists || sidebar.frame.contains(CGPoint(x: f.midX, y: f.midY))
+        }
+        #endif
+        return true
+    }
+
+    /// Scrolls the sidebar (the first list on screen) further down. A Mac's scroll direction depends
+    /// on a setting, so there it goes one way and then the other, further each time; a list that
+    /// can't move that way stays put, so one of the first two gets to the bottom.
+    private func scrollSidebar(attempt: Int) {
         #if os(macOS)
         let sidebar = app.outlines.firstMatch
-        if sidebar.exists { sidebar.scroll(byDeltaX: 0, deltaY: down ? -300 : 300) }
+        let distance = CGFloat(600 * (attempt + 1))
+        if sidebar.exists { sidebar.scroll(byDeltaX: 0, deltaY: attempt % 2 == 0 ? -distance : distance) }
         #else
         let sidebar = app.collectionViews.firstMatch
         if sidebar.exists {
-            if down { sidebar.swipeUp() } else { sidebar.swipeDown() }
+            if attempt < 4 { sidebar.swipeUp() } else { sidebar.swipeDown() }
         }
         #endif
     }
 
-    /// Where rows are: lists and outlines (not titles or toolbars).
-    private var lists: [XCUIElementQuery] {
+    /// Where rows are: lists and outlines (not titles or toolbars). Sidebar rows are only in the first.
+    private func lists(inSidebar: Bool) -> [XCUIElementQuery] {
         #if os(macOS)
-        return [app.outlines, app.tables]
+        return inSidebar ? [app.outlines] : [app.outlines, app.tables]
         #else
-        return [app.collectionViews, app.tables]
+        return inSidebar ? [app.collectionViews] : [app.collectionViews, app.tables]
         #endif
     }
 

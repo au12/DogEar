@@ -349,6 +349,7 @@ struct SecurityView: View {
                         Image(systemName: (s.userAgent ?? "").range(of: "iPhone|Android|iPad|DogEar-iOS", options: .regularExpression) != nil ? "iphone" : "desktopcomputer")
                             .foregroundStyle(Color.pencil)
                             .frame(width: 22)
+                            .accessibilityHidden(true)
                         VStack(alignment: .leading, spacing: 2) {
                             HStack(spacing: 6) {
                                 Text(Fmt.device(s.userAgent)).font(.headline)
@@ -356,6 +357,8 @@ struct SecurityView: View {
                             }
                             Text("\(s.ip ?? "unknown address"), active \(Fmt.rel(s.lastSeenMs).lowercased())").font(.caption).foregroundStyle(Color.pencil)
                         }
+                        .accessibilityElement(children: .combine)
+                        .accessibilityIdentifier(s.current ? "session:current" : "session")
                         Spacer()
                         if !s.current {
                             Button("Sign out") {
