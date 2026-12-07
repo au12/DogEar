@@ -30,7 +30,7 @@ final class DogEarUITests: XCTestCase {
     }
 
     func testSignInReadWriteAndSync() throws {
-        signIn()
+        signIn(shoot: true)
 
         // The demo notes arrive.
         _ = note("Groceries", timeout: 60)
@@ -90,6 +90,100 @@ final class DogEarUITests: XCTestCase {
         #endif
     }
 
+    /// The rest of the app opens and shows what it should: settings, sign-in and security, people
+    /// and security, the trash, a note's history, sharing a notebook.
+    func testSettingsPeopleTrashHistoryAndSharing() throws {
+        signIn()
+        _ = note("Groceries", timeout: 60)
+        #if os(iOS)
+        if isPhone { back() }
+        #endif
+        tap(notebook("Household"))
+
+        // A note's version history.
+        tap(note("Groceries"))
+        waitForEditor()
+        #if os(macOS)
+        app.typeKey("y", modifierFlags: [.command, .option])
+        #else
+        tap(app.buttons["Note options"].firstMatch)
+        tap(app.buttons["Version history"].firstMatch)
+        #endif
+        XCTAssertTrue(app.buttons["Close"].firstMatch.waitForExistence(timeout: 15), "No version history")
+        sleep(2)
+        shot("history")
+        tap(app.buttons["Close"].firstMatch)
+
+        // Sharing the notebook.
+        #if os(macOS)
+        tap(app.menuBars.menuBarItems["Note"])
+        tap(app.menuItems["Share Notebook…"])
+        #else
+        if isPhone { back() }
+        tap(app.buttons["Notebook options"].firstMatch)
+        tap(app.buttons["Share…"].firstMatch)
+        #endif
+        XCTAssertTrue(text(startingWith: "Everything in this notebook is shared").waitForExistence(timeout: 15), "No sharing")
+        sleep(1)
+        shot("share")
+        tap(app.buttons["Done"].firstMatch)
+
+        // The trash.
+        #if os(iOS)
+        if isPhone { back() }
+        #endif
+        tap(row("list:Trash", label: "Trash", timeout: 15))
+        sleep(3)
+        shot("trash")
+
+        // Settings, sign-in and security, people and security.
+        #if os(macOS)
+        app.typeKey(",", modifierFlags: .command)
+        sleep(2)
+        shotScreen("settings")
+        tap(app.toolbars.buttons["Security"].firstMatch)
+        XCTAssertTrue(text(startingWith: "Where you").waitForExistence(timeout: 15), "No sessions in Settings")
+        sleep(2)
+        shotScreen("security")
+        app.typeKey("w", modifierFlags: .command)
+        sleep(1)
+        tap(app.descendants(matching: .any).matching(NSPredicate(format: "label == %@", "Account and settings")).firstMatch)
+        tap(app.menuItems["People and security"])
+        #else
+        if isPhone { back() }
+        tap(app.buttons["Account and settings"].firstMatch)
+        tap(app.buttons["Settings"].firstMatch)
+        XCTAssertTrue(app.buttons["Sign-in and security"].firstMatch.waitForExistence(timeout: 15), "No settings")
+        sleep(1)
+        shot("settings")
+        tap(app.buttons["Sign-in and security"].firstMatch)
+        XCTAssertTrue(text(startingWith: "Where you").waitForExistence(timeout: 15), "No sessions")
+        sleep(2)
+        shot("security")
+        back()
+        tap(app.buttons["People and security"].firstMatch)
+        #endif
+        XCTAssertTrue(app.buttons["Add person"].firstMatch.waitForExistence(timeout: 15), "No people")
+        sleep(2)
+        shot("people")
+        tap(app.buttons["Activity"].firstMatch)
+        sleep(3)
+        shot("activity")
+    }
+
+    /// Text on screen that starts with this, in any case (headers can be shown in capitals).
+    private func text(startingWith prefix: String) -> XCUIElement {
+        app.staticTexts.matching(NSPredicate(format: "label BEGINSWITH[c] %@", prefix)).firstMatch
+    }
+
+    /// The whole screen (a Mac's Settings are a window of their own).
+    private func shotScreen(_ name: String) {
+        let a = XCTAttachment(screenshot: XCUIScreen.main.screenshot())
+        a.name = "\(platform)-\(name)"
+        a.lifetime = .keepAlways
+        add(a)
+    }
+
     // MARK: - Steps
 
     private func note(_ title: String, timeout: TimeInterval = 15) -> XCUIElement { row("note:\(title)", label: title, timeout: timeout) }
@@ -130,12 +224,13 @@ final class DogEarUITests: XCTestCase {
         #endif
     }
 
-    private func signIn() {
+    private func signIn(shoot: Bool = false) {
         let address = app.textFields["Server address"]
         if !address.waitForExistence(timeout: 30) {
             failureShot("signin")
             XCTFail("No sign-in screen")
         }
+        if shoot { shot("signin") }
         type(address, server)
         type(app.textFields["Username"], username)
         type(app.secureTextFields["Password"], password)

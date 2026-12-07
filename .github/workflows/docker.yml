@@ -337,13 +337,9 @@ jobs:
       VERSION: ${{ needs.test.outputs.version }}
     steps:
       - uses: actions/checkout@v4
-      - name: Pick the simulators, and start them while everything else is built
+      - name: Pick the simulators
         id: sim
-        run: |
-          python3 apple/scripts/pick-simulators.py | tee -a "$GITHUB_OUTPUT"
-          for udid in $(grep -E '^(iphone|ipad)=' "$GITHUB_OUTPUT" | tail -2 | cut -d= -f2); do
-            nohup xcrun simctl bootstatus "$udid" -b > "$RUNNER_TEMP/boot-$udid.log" 2>&1 &
-          done
+        run: python3 apple/scripts/pick-simulators.py | tee -a "$GITHUB_OUTPUT"
       - uses: actions/setup-node@v4
         with:
           node-version: 22
@@ -366,19 +362,22 @@ jobs:
           TEST_RUNNER_DOGEAR_SERVER: http://localhost:3643
         run: |
           set -o pipefail
-          # A simulator's first start on a new runner takes minutes (it migrates its data); wait for it.
+          # xcodebuild starts the simulators (the first start on a new runner takes minutes); each
+          # one's app log is followed once it's up.
           for d in iphone=${{ steps.sim.outputs.iphone }} ipad=${{ steps.sim.outputs.ipad }}; do
-            udid="${d#*=}"
-            for i in $(seq 1 3); do xcrun simctl bootstatus "$udid" -b > "$RUNNER_TEMP/bootstatus-$udid.log" 2>&1 && break; sleep 10; done
-            tail -2 "$RUNNER_TEMP/bootstatus-$udid.log"
-            nohup xcrun simctl spawn "$udid" log stream --style compact --predicate 'subsystem == "io.github.au12.dogear"' > "$RUNNER_TEMP/app-${d%%=*}.log" 2>&1 &
+            (
+              udid="${d#*=}"
+              until xcrun simctl list devices | grep "$udid" | grep -q "(Booted)"; do sleep 5; done
+              sleep 20
+              xcrun simctl spawn "$udid" log stream --style compact --predicate 'subsystem == "io.github.au12.dogear"' > "$RUNNER_TEMP/app-${d%%=*}.log" 2>&1
+            ) &
           done
           xcodebuild test -project DogEar.xcodeproj -scheme DogEar-iOS \
             -destination "id=${{ steps.sim.outputs.iphone }}" -destination "id=${{ steps.sim.outputs.ipad }}" \
             -resultBundlePath "$RUNNER_TEMP/ios.xcresult" \
             CODE_SIGNING_ALLOWED=NO MARKETING_VERSION="$VERSION" \
             2>&1 | tee "$RUNNER_TEMP/xcodebuild-ios.log" | grep -iE "error:|test case|test suite|executed|UITEST|\*\* " || true
-          grep -q "\*\* TEST SUCCEEDED \*\*" "$RUNNER_TEMP/xcodebuild-ios.log" || { grep -E "error" "$RUNNER_TEMP/xcodebuild-ios.log" | head -100; exit 1; }
+          grep -q "\*\* TEST SUCCEEDED \*\*" "$RUNNER_TEMP/xcodebuild-ios.log" || { grep -E -A6 "error" "$RUNNER_TEMP/xcodebuild-ios.log" | head -150; exit 1; }
       - name: Collect the screenshots
         if: always()
         run: sh apple/scripts/ci-results.sh ios

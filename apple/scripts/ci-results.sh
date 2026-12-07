@@ -39,5 +39,5 @@ for t in json.load(sys.stdin).get("testNodes", []):
     echo "::endgroup::"
   done
 fi
-for f in "$RUNNER_TEMP"/boot-*.log; do [ -f "$f" ] && { echo "== $f"; tail -5 "$f"; }; done
+
 exit 0
