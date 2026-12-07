@@ -26,6 +26,9 @@ for test in json.loads(manifest.read_text()):
             snapshots += 1
             shutil.copy(src / exported, out / f"failure-{prefix}-{snapshots}.png")
             continue
+        if exported.lower().endswith(".txt") and name.startswith("hierarchy-"):
+            shutil.copy(src / exported, out / re.sub(r"_\d+_[0-9A-Fa-f-]{8,}\.txt$", ".txt", name.replace(":", "-")))
+            continue
         if not exported.lower().endswith(".png"):
             continue
         # "iphone-list_0_6B3C….png" -> "iphone-list.png"

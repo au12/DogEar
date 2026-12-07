@@ -103,14 +103,21 @@ final class DogEarUITests: XCTestCase {
             if let e = matches.first(where: { $0.exists && $0.frame.width > 1 && $0.frame.height > 1 && $0.isHittable }) { return e }
             Thread.sleep(forTimeInterval: 0.5)
         } while Date() < deadline
-        print("UITEST: \(id) isn't on screen. What is:\n\(app.debugDescription)")
+        let tree = XCTAttachment(string: app.debugDescription)
+        tree.name = "hierarchy-\(id)"
+        tree.lifetime = .keepAlways
+        add(tree)
+        failureShot(id)
         XCTFail("\(id) isn't on screen")
         return app.descendants(matching: .any).matching(identifier: id).firstMatch
     }
 
     private func signIn() {
         let address = app.textFields["Server address"]
-        XCTAssertTrue(address.waitForExistence(timeout: 30), "No sign-in screen")
+        if !address.waitForExistence(timeout: 30) {
+            failureShot("signin")
+            XCTFail("No sign-in screen")
+        }
         type(address, server)
         type(app.textFields["Username"], username)
         type(app.secureTextFields["Password"], password)
@@ -159,6 +166,27 @@ final class DogEarUITests: XCTestCase {
     private func waitForEditor() {
         XCTAssertTrue(app.webViews.firstMatch.waitForExistence(timeout: 20), "No note editor")
         sleep(4)
+    }
+
+    /// What the screen showed when something wasn't there (CI keeps it on the ci-apple-failure branch).
+    private func failureShot(_ what: String) {
+        #if os(iOS)
+        let image = XCUIScreen.main.screenshot()
+        #else
+        let image = app.windows.firstMatch.exists ? app.windows.firstMatch.screenshot() : XCUIScreen.main.screenshot()
+        #endif
+        let a = XCTAttachment(screenshot: image)
+        a.name = "failure-\(platform)-\(what.replacingOccurrences(of: ":", with: "-").replacingOccurrences(of: " ", with: "-"))"
+        a.lifetime = .keepAlways
+        add(a)
+    }
+
+    private var platform: String {
+        #if os(iOS)
+        return isPhone ? "iphone" : "ipad"
+        #else
+        return "mac"
+        #endif
     }
 
     private func shot(_ name: String) {

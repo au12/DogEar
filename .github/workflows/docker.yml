@@ -388,7 +388,7 @@ jobs:
           [ -n "$(ls shots/*.png 2>/dev/null)" ] || { echo "No screenshots"; exit 0; }
           if [ "${{ needs.apple-mac.result }}" = "success" ] && [ "${{ needs.apple-ios.result }}" = "success" ]; then
             branch=screenshots-apple
-            rm -f shots/failure-*.png
+            rm -f shots/failure-*.png shots/*.txt
           else
             branch=ci-apple-failure
           fi
@@ -396,7 +396,7 @@ jobs:
           git init -q -b "$branch"
           git config user.name "github-actions[bot]"
           git config user.email "41898499+github-actions[bot]@users.noreply.github.com"
-          git add *.png
+          git add -A
           git commit -qm "Screenshots of the iPhone, iPad and Mac apps at ${GITHUB_SHA::7}"
           git push -qf "https://x-access-token:${{ secrets.GITHUB_TOKEN }}@github.com/${GITHUB_REPOSITORY}.git" "$branch"
 
