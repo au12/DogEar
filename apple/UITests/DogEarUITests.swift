@@ -252,12 +252,17 @@ final class DogEarUITests: XCTestCase {
                 Thread.sleep(forTimeInterval: 0.5)
             }
         } while Date() < deadline
-        let tree = XCTAttachment(string: app.debugDescription)
+        var seen = "\(id): exists \(byId.exists)"
+        if byId.exists { seen += ", hittable \(byId.isHittable), frame \(byId.frame)" }
+        #if os(iOS)
+        if inSidebar { seen += ", sidebar's clear area \(sidebarClearArea())" }
+        #endif
+        let tree = XCTAttachment(string: seen + "\n\n" + app.debugDescription)
         tree.name = "hierarchy-\(platform)-\(slug(id))"
         tree.lifetime = .keepAlways
         add(tree)
         failureShot(id)
-        XCTFail("\(id) isn't on screen")
+        XCTFail("\(id) isn't on screen (\(seen))")
         return byId
     }
 
@@ -275,15 +280,20 @@ final class DogEarUITests: XCTestCase {
         let sidebar = app.outlines.firstMatch
         return !sidebar.exists || sidebar.frame.contains(CGPoint(x: f.midX, y: f.midY))
         #else
-        let named = app.collectionViews["Sidebar"]
-        let list = named.exists ? named : app.collectionViews.firstMatch
-        guard list.exists else { return true }
-        var top = list.frame.minY
-        let bar = app.navigationBars.firstMatch
-        if bar.exists { top = max(top, bar.frame.maxY) }
-        return f.minY >= top - 2 && f.maxY <= list.frame.maxY - 50
+        let (top, bottom) = sidebarClearArea()
+        return f.minY >= top - 2 && f.maxY <= bottom
         #endif
     }
+
+    #if os(iOS)
+    /// Where a sidebar row can be tapped: below the sidebar's bar (titled DogEar) and above the
+    /// sync line at the bottom of the sidebar.
+    private func sidebarClearArea() -> (top: CGFloat, bottom: CGFloat) {
+        let bar = app.navigationBars["DogEar"]
+        let status = app.descendants(matching: .any).matching(identifier: "sync-status").firstMatch
+        return (bar.exists ? bar.frame.maxY : 0, status.exists ? status.frame.minY : .greatestFiniteMagnitude)
+    }
+    #endif
 
     /// Scrolls the sidebar (the first list on screen) to look for a row: one way and then the other,
     /// further each time, so a row above or below what's showing turns up (a list that can't move

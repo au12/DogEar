@@ -272,6 +272,7 @@ struct SyncFooter: View {
         HStack(spacing: 8) {
             Image(systemName: !s.reachable ? "icloud.slash" : (s.pending > 0 || s.syncing) ? "arrow.triangle.2.circlepath" : "checkmark.icloud")
                 .font(.caption)
+                .accessibilityHidden(true)
             Text(text(s)).font(.caption).lineLimit(2)
             Spacer()
         }
@@ -279,6 +280,8 @@ struct SyncFooter: View {
         .padding(.horizontal, 18)
         .padding(.vertical, 10)
         .background(.bar)
+        .accessibilityElement(children: .combine)
+        .accessibilityIdentifier("sync-status")
     }
 
     private func text(_ s: SyncState) -> String {
