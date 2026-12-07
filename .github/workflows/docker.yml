@@ -208,6 +208,16 @@ jobs:
           git add *.png
           git commit -qm "Screenshots of the Android app at ${GITHUB_SHA::7}"
           git push -qf "https://x-access-token:${{ secrets.GITHUB_TOKEN }}@github.com/${GITHUB_REPOSITORY}.git" screenshots
+      - name: Publish what a failed run showed (branch "ci-android-failure")
+        if: failure() && github.ref == 'refs/heads/main' && github.event_name == 'push' && hashFiles('shots/*') != ''
+        run: |
+          cd shots
+          git init -q -b ci-android-failure
+          git config user.name "github-actions[bot]"
+          git config user.email "41898499+github-actions[bot]@users.noreply.github.com"
+          git add -A
+          git commit -qm "What the phone test saw at ${GITHUB_SHA::7}"
+          git push -qf "https://x-access-token:${{ secrets.GITHUB_TOKEN }}@github.com/${GITHUB_REPOSITORY}.git" ci-android-failure
       - if: always()
         uses: actions/upload-artifact@v4
         with:

@@ -50,6 +50,7 @@ struct NoteView: View {
     @State private var session: NoteSession?
     @State private var title = ""
     @State private var isNew = false
+    @State private var started = false
     @FocusState private var titleFocused: Bool
     @State private var showHistory = false
     @State private var moving = false
@@ -93,6 +94,7 @@ struct NoteView: View {
             if let s = session {
                 let loading = s.status == "loading" || s.status == "fetching"
                 EditorView(controller: s.controller)
+                    .id(ObjectIdentifier(s.controller))
                     .opacity(loading ? 0 : 1)
                 if loading {
                     ProgressView().frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -108,12 +110,8 @@ struct NoteView: View {
     /// Keeping the page in step with the app: settings, the title, coming and going.
     private func observing(_ content: some View) -> some View {
         content
-            .task { start() }
-            .onDisappear {
-                commitTitle()
-                repo.onNoteOnServer = nil
-                session?.close()
-            }
+            .onAppear { start() }
+            .onDisappear { stop() }
             .onChange(of: titleFocused) { _, f in if !f { commitTitle() } }
             .onChange(of: note?.title) { _, t in titleChanged(t) }
             .onChange(of: phase) { _, p in
@@ -365,10 +363,18 @@ struct NoteView: View {
 
     // MARK: - Doing things
 
+    /// Opens the note in a page of its own. Also when the view comes back after going away (on an
+    /// iPhone the split view can take the note off screen and put it back): the old page is closed
+    /// by then, so it gets a new one.
     private func start() {
-        guard session == nil, let n = note else { return }
-        isNew = nav.focusTitle == id
-        title = isNew && n.title == "Untitled" ? "" : n.title
+        if let s = session, !s.isClosed { return }
+        guard let n = note else { return }
+        if !started {
+            started = true
+            isNew = nav.focusTitle == id
+            title = isNew && n.title == "Untitled" ? "" : n.title
+            if isNew { nav.focusTitle = nil }
+        }
         let s = NoteSession(id: id, repo: repo, nav: nav)
         let open = openURL
         s.openExternal = { url in open(url) }
@@ -381,10 +387,14 @@ struct NoteView: View {
             s.call("goLive", .string(id), .string(repo.api.origin), .str(repo.api.csrf))
         }
         Task { await s.open() }
-        if isNew {
-            nav.focusTitle = nil
-            titleFocused = true
-        }
+        if isNew && title.isEmpty { titleFocused = true }
+    }
+
+    private func stop() {
+        commitTitle()
+        repo.onNoteOnServer = nil
+        session?.close()
+        session = nil
     }
 
     private func config() -> JSONValue {

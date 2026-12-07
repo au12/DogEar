@@ -61,7 +61,8 @@ final class DogEarUITests: XCTestCase {
         XCTAssertTrue(title.waitForExistence(timeout: 10))
         sleep(2)
         tap(title)
-        title.typeText("Packing list\n")
+        // iPhone and iPad share a server in CI, so each writes its own note.
+        title.typeText(platform == "ipad" ? "Trip planning\n" : "Packing list\n")
         sleep(1)
         // Into the note (on an iPhone the page can't bring the keyboard up by itself).
         tapNear(app.webViews.firstMatch, x: 0.3, y: 0.12)
@@ -78,7 +79,7 @@ final class DogEarUITests: XCTestCase {
             back()
         }
         #endif
-        tap(row("list:All notes", timeout: 15))
+        tap(row("list:All notes", label: "All notes", timeout: 15))
         tap(note("Diffraction limit"))
         waitForEditor()
         shot("note")
@@ -91,16 +92,24 @@ final class DogEarUITests: XCTestCase {
 
     // MARK: - Steps
 
-    private func note(_ title: String, timeout: TimeInterval = 15) -> XCUIElement { row("note:\(title)", timeout: timeout) }
+    private func note(_ title: String, timeout: TimeInterval = 15) -> XCUIElement { row("note:\(title)", label: title, timeout: timeout) }
 
-    private func notebook(_ name: String, timeout: TimeInterval = 15) -> XCUIElement { row("notebook:\(name)", timeout: timeout) }
+    private func notebook(_ name: String, timeout: TimeInterval = 15) -> XCUIElement { row("notebook:\(name)", label: name, timeout: timeout) }
 
-    /// The on-screen element with this identifier (lists can also have empty, zero-size ones).
-    private func row(_ id: String, timeout: TimeInterval) -> XCUIElement {
+    /// The on-screen element with this identifier, or else one whose label starts with this text
+    /// (lists can also have empty, zero-size elements with the same identifier).
+    private func row(_ id: String, label: String? = nil, timeout: TimeInterval) -> XCUIElement {
         let deadline = Date().addingTimeInterval(timeout)
+        let onScreen: (XCUIElement) -> Bool = { $0.exists && $0.frame.width > 1 && $0.frame.height > 1 && $0.isHittable }
         repeat {
             let matches = app.descendants(matching: .any).matching(identifier: id).allElementsBoundByIndex
-            if let e = matches.first(where: { $0.exists && $0.frame.width > 1 && $0.frame.height > 1 && $0.isHittable }) { return e }
+            if let e = matches.first(where: onScreen) { return e }
+            if let label {
+                for list in lists {
+                    let byLabel = list.descendants(matching: .any).matching(NSPredicate(format: "label BEGINSWITH %@", label)).allElementsBoundByIndex
+                    if let e = byLabel.first(where: onScreen) { return e }
+                }
+            }
             Thread.sleep(forTimeInterval: 0.5)
         } while Date() < deadline
         let tree = XCTAttachment(string: app.debugDescription)
@@ -110,6 +119,15 @@ final class DogEarUITests: XCTestCase {
         failureShot(id)
         XCTFail("\(id) isn't on screen")
         return app.descendants(matching: .any).matching(identifier: id).firstMatch
+    }
+
+    /// Where rows are: lists and outlines (not titles or toolbars).
+    private var lists: [XCUIElementQuery] {
+        #if os(macOS)
+        return [app.outlines, app.tables]
+        #else
+        return [app.collectionViews, app.tables]
+        #endif
     }
 
     private func signIn() {
@@ -165,7 +183,7 @@ final class DogEarUITests: XCTestCase {
     /// is looked up: with formulas it has thousands of elements, and that takes minutes.)
     private func waitForEditor() {
         XCTAssertTrue(app.webViews.firstMatch.waitForExistence(timeout: 20), "No note editor")
-        sleep(4)
+        sleep(6)
     }
 
     /// What the screen showed when something wasn't there (CI keeps it on the ci-apple-failure branch).

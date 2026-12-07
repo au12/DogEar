@@ -32,6 +32,9 @@ final class NoteSession {
     @ObservationIgnored private var needsReopen = false
     @ObservationIgnored private var closed = false
 
+    /// Closed (the note was left); a view that comes back opens a new session.
+    var isClosed: Bool { closed }
+
     init(id: String, repo: Repo, nav: Nav) {
         self.id = id
         self.repo = repo
