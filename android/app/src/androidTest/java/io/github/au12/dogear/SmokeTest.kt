@@ -71,16 +71,30 @@ class SmokeTest {
     /** Presses Back until [text] shows (the keyboard takes one press), never past it out of the app. */
     private fun backTo(text: String) {
         repeat(4) {
-            if (device.wait(Until.hasObject(By.text(text)), 2_000)) return
+            if (device.wait(Until.hasObject(By.text(text)), 2_000)) {
+                // Let the screen finish sliding in before the next tap.
+                device.waitForIdle(3_000)
+                Thread.sleep(500)
+                return
+            }
             device.pressBack()
         }
         waitFor(text)
     }
 
+    /** Opens the notebook drawer (waiting for its button, and trying again if a tap is lost). */
+    private fun openDrawer() {
+        repeat(5) {
+            dismissSystemDialogs()
+            device.wait(Until.findObject(By.desc("Notebooks")), 5_000)?.click()
+            if (device.wait(Until.hasObject(By.text("Dog-ears")), 4_000)) return
+        }
+        throw AssertionError("The notebook drawer didn't open")
+    }
+
     /** Opens the drawer and taps a row in it, scrolling the drawer to find it. */
     private fun drawerItem(text: String) {
-        device.findObject(By.desc("Notebooks"))?.click()
-        waitFor("Dog-ears", 10_000)
+        openDrawer()
         val until = System.currentTimeMillis() + 30_000
         var down = true
         while (System.currentTimeMillis() < until) {

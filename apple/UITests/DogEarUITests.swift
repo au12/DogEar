@@ -33,7 +33,7 @@ final class DogEarUITests: XCTestCase {
         signIn()
 
         // The demo notes arrive.
-        XCTAssertTrue(note("Groceries").waitForExistence(timeout: 30), "The notes didn't arrive after signing in")
+        _ = note("Groceries", timeout: 60)
         shot("list")
 
         // Read a note with formulas.
@@ -46,18 +46,12 @@ final class DogEarUITests: XCTestCase {
             // The notebooks.
             back()
             back()
-            XCTAssertTrue(notebook("Household").waitForExistence(timeout: 10))
+            _ = notebook("Household")
             shot("notebooks")
-            tap(notebook("Household"))
-            XCTAssertTrue(note("Groceries").waitForExistence(timeout: 10))
-        } else {
-            tap(notebook("Household"))
-            XCTAssertTrue(note("Groceries").waitForExistence(timeout: 10))
         }
-        #else
-        tap(notebook("Household"))
-        XCTAssertTrue(note("Groceries").waitForExistence(timeout: 10))
         #endif
+        tap(notebook("Household"))
+        _ = note("Groceries")
 
         // Write a new note, and check it reaches the server.
         let token = "uitest\(Int(Date().timeIntervalSince1970))"
@@ -96,9 +90,22 @@ final class DogEarUITests: XCTestCase {
 
     // MARK: - Steps
 
-    private func note(_ title: String) -> XCUIElement { app.descendants(matching: .any)["note:\(title)"].firstMatch }
+    private func note(_ title: String, timeout: TimeInterval = 15) -> XCUIElement { row("note:\(title)", timeout: timeout) }
 
-    private func notebook(_ name: String) -> XCUIElement { app.descendants(matching: .any)["notebook:\(name)"].firstMatch }
+    private func notebook(_ name: String, timeout: TimeInterval = 15) -> XCUIElement { row("notebook:\(name)", timeout: timeout) }
+
+    /// The on-screen element with this identifier (lists can also have empty, zero-size ones).
+    private func row(_ id: String, timeout: TimeInterval) -> XCUIElement {
+        let deadline = Date().addingTimeInterval(timeout)
+        repeat {
+            let matches = app.descendants(matching: .any).matching(identifier: id).allElementsBoundByIndex
+            if let e = matches.first(where: { $0.exists && $0.frame.width > 1 && $0.frame.height > 1 && $0.isHittable }) { return e }
+            Thread.sleep(forTimeInterval: 0.5)
+        } while Date() < deadline
+        print("UITEST: \(id) isn't on screen. What is:\n\(app.debugDescription)")
+        XCTFail("\(id) isn't on screen")
+        return app.descendants(matching: .any).matching(identifier: id).firstMatch
+    }
 
     private func signIn() {
         let address = app.textFields["Server address"]

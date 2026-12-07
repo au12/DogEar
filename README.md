@@ -6,7 +6,7 @@
 
 <p align="center">
   Notes you write like in a word processor, keep as plain Markdown files, and can write together in real time.<br>
-  Self-hosted in one container, with an Android app. Made for Unraid, safe behind a reverse proxy.
+  Self-hosted in one container, with apps for Android, iPhone, iPad and Mac. Made for Unraid, safe behind a reverse proxy.
 </p>
 
 <p align="center">
@@ -19,7 +19,7 @@
 
 - **No Markdown to type.** Write the way you would in Evernote: a toolbar (on a phone, a bar above the keyboard) for bold, headings, checklists, lists, quotes, links, tables, pictures and formulas, and what you see is the note. It's saved as plain Markdown, and what the editor has no button for (HTML, front matter and the like) is kept exactly as it was written. If you'd rather type Markdown, **Edit as Markdown** in a note's menu switches to a Markdown editor (on that device, until you switch back).
 - **Math.** Write formulas in LaTeX, `$…$` inside a line or `$$…$$` on their own, and see them typeset as you write, in the reading view and on the phone. The formula editor has keys for fractions, roots, powers and Greek letters. Joplin notes with math come across as they are.
-- **An Android app.** A native app that keeps your notes on the phone for offline use, with the same editor and live editing. See [Android app](#android-app).
+- **Apps for Android, iPhone, iPad and Mac.** Native apps that keep your notes on the device for offline use, with the same editor and live editing, and everything the web app does. See [Android app](#android-app) and [iPhone, iPad and Mac](#iphone-ipad-and-mac).
 - **Your notes are files.** Every note is a Markdown file named after its title, in a folder for its notebook: `notes/adam/Work/Quote checklist.md`. Open them in any editor, over SMB, in VS Code or Obsidian, and DogEar picks up the change, even in a note someone has open. Your notes never live in a database, so a corrupt database can't take them with it.
 - **Write together, live.** Share a notebook and you both type in the same note at the same time, with each other's cursor and name, like Google Docs. Edits are merged character by character, so nobody's typing is lost and there are no conflict copies.
 - **Offline, both ways.** Install DogEar as an app on your phone or computer. Your notes stay on the device: edit with no signal, and everything syncs in both directions when you're back, merged with whatever changed meanwhile.
@@ -58,12 +58,12 @@ DogEar was written to replace Joplin for a household. Here's the honest comparis
 | Math | LaTeX, typeset as you write | LaTeX, in the preview |
 | Two people in one note | Live, with cursors, like Google Docs | Shared notebooks sync, but edits made at the same time become conflict copies |
 | Editing files outside the app | Yes, and the change shows up in the app | Only through an export and import |
-| Offline | The Android app and the installed web app keep your notes on the device | Native apps, fully offline |
-| Apps | An Android app, and a web app you install from the browser (phone and desktop) | Native apps for Windows, macOS, Linux, Android and iOS |
+| Offline | The apps and the installed web app keep your notes on the device | Native apps, fully offline |
+| Apps | Android, iPhone, iPad and Mac, and a web app you install from the browser (Windows, Linux and the rest) | Native apps for Windows, macOS, Linux, Android and iOS |
 | End-to-end encryption | No: the server reads plain files, which is the point | Yes |
 | Web clipper, plugins | No | Yes |
 
-If you depend on end-to-end encryption, the web clipper, plugins or a native app for the iPhone or the desktop, stay with Joplin. If you want your notes as ordinary files and want to write in the same note with someone else, that's what DogEar is for.
+If you depend on end-to-end encryption, the web clipper, plugins or a native app for Windows or Linux, stay with Joplin. If you want your notes as ordinary files and want to write in the same note with someone else, that's what DogEar is for.
 
 ## Install
 
@@ -139,6 +139,17 @@ If your server asks everyone to use two-step sign-in, set it up on the web first
   <img src="docs/screenshots/android-editor-toolbar.jpg" width="24%" alt="Writing a checklist on a phone, with the formatting bar and text styles above the keyboard">
   <img src="docs/screenshots/android-editor-dark.jpg" width="24%" alt="A note with a table and code in dark mode on a phone">
 </p>
+
+## iPhone, iPad and Mac
+
+Each release has `DogEar-<version>.ipa` for the iPhone and iPad (iOS 18 or newer) and `DogEar-<version>-mac.zip` for the Mac (macOS 15 or newer, Apple silicon and Intel). They do everything the web app does, keep your notes on the device so they work offline, and edit live with everyone else.
+
+- On a Mac: the notebooks, the list and the note side by side, a formatting toolbar, menus with keyboard shortcuts, and Settings in its own window.
+- On an iPhone: one column at a time, a formatting bar above the keyboard, swipe a note to dog-ear it or move it to the trash, and **New note** when you press and hold the app icon.
+- On an iPad: all three columns, in either orientation.
+- `dogear://new?title=…&text=…` makes a note from a Shortcut.
+
+The apps aren't signed with an Apple Developer account yet. Install the `.ipa` with AltStore or Sideloadly, which sign it with your Apple ID; the Mac app opens once you allow it in System Settings, Privacy & Security. Details, building them yourself, and turning on signing (Developer ID and TestFlight) with the GitHub CLI: [apple/README.md](apple/README.md).
 
 ## Moving from Joplin
 
@@ -259,13 +270,14 @@ npm test             # server and editor tests, including the editor fuzz tests
 npm run typecheck
 npm run build        # what the Docker image runs
 npm run build:mobile # the note editor for the Android app (see android/README.md)
+npm run build:apple  # the note editor for the iPhone, iPad and Mac apps (see apple/README.md)
 ```
 
-The server is Node 22 with Fastify, Hocuspocus and Yjs for live editing, and SQLite through better-sqlite3. The web app is Preact, with ProseMirror for the rich-text editor and CodeMirror 6 for the Markdown one; formulas are typeset with KaTeX. The Android app is Kotlin and Jetpack Compose, with the same rich-text editor in a WebView. `scripts/demo-notes.sh` writes the demo library used for the screenshots.
+The server is Node 22 with Fastify, Hocuspocus and Yjs for live editing, and SQLite through better-sqlite3. The web app is Preact, with ProseMirror for the rich-text editor and CodeMirror 6 for the Markdown one; formulas are typeset with KaTeX. The Android app is Kotlin and Jetpack Compose, and the iPhone, iPad and Mac apps are SwiftUI on a plain-Foundation data layer, all with the same rich-text editor in a web view. `scripts/demo-notes.sh` writes the demo library used for the screenshots.
 
 The rich-text editor never owns the note: the Markdown is the note, and the editor shows it, changes only the blocks you edit, and writes everything else back as it was. Its tests are mostly generated: random Markdown is opened, edited with random keystrokes and commands while random edits arrive from someone else, and after every step what's on screen has to match what the saved Markdown would show when opened again. `FUZZ_RUNS=2000 npm test` runs more of them.
 
-Every push to `main` publishes `ghcr.io/au12/dogear:latest` and builds the Android app, which is also tested on an emulated phone against a real server (the screenshots it takes are on the [`screenshots`](https://github.com/au12/DogEar/tree/screenshots) branch). Changing the number in `VERSION` publishes that version's tags and a GitHub release with the APK attached.
+Every push to `main` publishes `ghcr.io/au12/dogear:latest` and builds the apps. The Android app is tested on an emulated phone and the iPhone, iPad and Mac apps on simulators and a Mac, each against a real server (the screenshots they take are on the [`screenshots`](https://github.com/au12/DogEar/tree/screenshots) and [`screenshots-apple`](https://github.com/au12/DogEar/tree/screenshots-apple) branches). Changing the number in `VERSION` publishes that version's tags and a GitHub release with the apps attached.
 
 ## License
 

@@ -268,10 +268,13 @@ jobs:
         run: |
           brew install xcodegen
           xcodegen generate
-      - name: Pick the simulators
+      - name: Pick the simulators (and start them while the Mac app is tested)
         id: sim
         run: |
           python3 apple/scripts/pick-simulators.py | tee -a "$GITHUB_OUTPUT"
+          for udid in $(grep -E '^(iphone|ipad)=' "$GITHUB_OUTPUT" | tail -2 | cut -d= -f2); do
+            nohup xcrun simctl bootstatus "$udid" -b > "$RUNNER_TEMP/boot-$udid.log" 2>&1 &
+          done
       - name: Build the Mac app and test it
         working-directory: apple
         env:
@@ -282,7 +285,7 @@ jobs:
           xcodebuild test -project DogEar.xcodeproj -scheme DogEar-macOS -destination "platform=macOS" \
             -resultBundlePath "$RUNNER_TEMP/mac.xcresult" \
             CODE_SIGN_IDENTITY=- CODE_SIGN_STYLE=Manual DEVELOPMENT_TEAM= MARKETING_VERSION="$VERSION" \
-            2>&1 | tee "$RUNNER_TEMP/xcodebuild-mac.log" | grep -E "error:|warning: unre|Test Case|Executed|\*\* " || true
+            2>&1 | tee "$RUNNER_TEMP/xcodebuild-mac.log" | grep -iE "error:|test case|test suite|executed|UITEST|\*\* " || true
           grep -q "\*\* TEST SUCCEEDED \*\*" "$RUNNER_TEMP/xcodebuild-mac.log" || { grep -E "error" "$RUNNER_TEMP/xcodebuild-mac.log" | head -100; exit 1; }
       - name: Build the iPhone and iPad app and test it on ${{ steps.sim.outputs.names }}
         # Also when the Mac step failed, so one run shows what's wrong on both.
@@ -296,17 +299,39 @@ jobs:
             -destination "id=${{ steps.sim.outputs.iphone }}" -destination "id=${{ steps.sim.outputs.ipad }}" \
             -resultBundlePath "$RUNNER_TEMP/ios.xcresult" \
             CODE_SIGNING_ALLOWED=NO MARKETING_VERSION="$VERSION" \
-            2>&1 | tee "$RUNNER_TEMP/xcodebuild-ios.log" | grep -E "error:|Test Case|Executed|\*\* " || true
+            2>&1 | tee "$RUNNER_TEMP/xcodebuild-ios.log" | grep -iE "error:|test case|test suite|executed|UITEST|\*\* " || true
           grep -q "\*\* TEST SUCCEEDED \*\*" "$RUNNER_TEMP/xcodebuild-ios.log" || { grep -E "error" "$RUNNER_TEMP/xcodebuild-ios.log" | head -100; exit 1; }
       - name: Collect the screenshots
         if: always()
         run: |
           for r in ios mac; do
             if [ -d "$RUNNER_TEMP/$r.xcresult" ]; then
-              xcrun xcresulttool export attachments --path "$RUNNER_TEMP/$r.xcresult" --output-path "$RUNNER_TEMP/attachments-$r" \
+              xcrun xcresulttool export attachments --path "$RUNNER_TEMP/$r.xcresult" --output-path "$RUNNER_TEMP/attachments-$r" > /dev/null \
                 && python3 apple/scripts/export-screenshots.py "$RUNNER_TEMP/attachments-$r" shots-apple || true
             fi
           done
+      - name: What went wrong in the app tests
+        if: failure()
+        run: |
+          for r in mac ios; do
+            [ -d "$RUNNER_TEMP/$r.xcresult" ] || continue
+            echo "::group::$r test results"
+            xcrun xcresulttool get test-results tests --path "$RUNNER_TEMP/$r.xcresult" --compact | python3 -c 'import json,sys
+          def walk(n, d=0):
+              if n.get("nodeType") in ("Test Case", "Failure Message", "Device", "Test Suite", "Repetition"):
+                  print("  " * d + n.get("nodeType", "") + ": " + n.get("name", "") + (" [" + n["result"] + "]" if n.get("result") else ""))
+              for c in n.get("children", []): walk(c, d + 1)
+          for t in json.load(sys.stdin).get("testNodes", []): walk(t)' || true
+            echo "::endgroup::"
+            for f in "$RUNNER_TEMP/attachments-$r"/*.txt; do
+              [ -f "$f" ] || continue
+              echo "::group::$r attachment $(basename "$f")"
+              head -c 60000 "$f"
+              echo "::endgroup::"
+            done
+          done
+          for f in "$RUNNER_TEMP"/boot-*.log; do [ -f "$f" ] && { echo "== $f"; tail -5 "$f"; }; done
+          true
       - name: Build the apps for release
         id: builds
         working-directory: apple

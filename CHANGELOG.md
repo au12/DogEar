@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.3.0 (2026-12-07)
+
+- Apps for the iPhone, iPad and Mac (iOS 18 and macOS 15 or newer), attached to each release as `DogEar-<version>.ipa` and `DogEar-<version>-mac.zip`. They do everything the web app does: notebooks inside notebooks, the rich-text and Markdown editors, reading mode, live editing with cursors, dog-ears, tags, search, links between notes and the notes that link back, pictures and files, version history, sharing, the trash, your account and two-step sign-in, and people and security for admins. Notes are kept on the device and synced both ways, so everything works offline. The Mac app has a formatting toolbar, menus with keyboard shortcuts and its own Settings window. They're unsigned for now: see [apple/README.md](apple/README.md) for installing them, and for turning on signing (Developer ID for the Mac, TestFlight for the iPhone) with a few `gh secret set` commands.
+- The Android app does everything the web app does too: version history with what changed and restoring, the notes that link to a note, reading mode and the Markdown editor, attachments, notebooks inside notebooks (making, renaming, moving and sharing them), tags, sorting, your account and colour, changing your password, two-step sign-in with recovery codes, where you're signed in, people and security for admins (invites, reset links, roles, the activity log, rescanning the notes folder) and the trash with previews.
+- CI builds the iPhone, iPad and Mac apps on every push and tests them against a real server on iPhone and iPad simulators and on a Mac; the screenshots it takes are on the `screenshots-apple` branch.
+
 ## 1.2.3 (2026-12-06)
 
 - Notes sit at the left of the page on a wide screen, instead of in the middle. To have them in the middle again, choose **Centered** under **Note position** in Settings, Appearance (in the Android app: Settings, Note position on wide screens).
