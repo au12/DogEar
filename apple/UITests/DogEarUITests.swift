@@ -128,7 +128,8 @@ final class DogEarUITests: XCTestCase {
         if isPhone { back() }
         #endif
         tap(row("list:Trash", label: "Trash", timeout: 40))
-        sleep(3)
+        expect(text(startingWith: "Nothing in the trash"), timeout: 15, "The trash didn't load")
+        sleep(1)
         shot("trash")
 
         // Settings, sign-in and security, people and security.

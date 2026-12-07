@@ -64,7 +64,9 @@ struct TrashListView: View {
                 Button("Empty") { confirmEmpty = true }.disabled(mine.isEmpty)
             }
         }
-        .task { await load() }
+        // Not tied to the view's own task: on an iPhone the list can be told it disappeared as it's
+        // pushed (cancelling such a task) while it's the list on screen.
+        .onAppear { Task { await load() } }
         .refreshable { await load() }
         .confirmationDialog("Empty the trash?", isPresented: $confirmEmpty, titleVisibility: .visible) {
             Button("Empty trash", role: .destructive) {
@@ -136,6 +138,7 @@ struct TrashDetailView: View {
     @Environment(Prefs.self) private var prefs
     @Environment(\.colorScheme) private var scheme
     @State private var controller: EditorController?
+    @State private var shownId: String?
     @State private var loaded = false
     @State private var error: String?
     @State private var confirmPurge = false
@@ -175,7 +178,7 @@ struct TrashDetailView: View {
                         }
                     }
                 }
-                .task(id: t.id) { await show(t) }
+                .onAppear { if shownId != t.id { start(t) } }
                 .confirmationDialog("Delete “\(t.title)” for good?", isPresented: $confirmPurge, titleVisibility: .visible) {
                     Button("Delete forever", role: .destructive) { purge(t) }
                 } message: {
@@ -186,9 +189,16 @@ struct TrashDetailView: View {
             }
         }
         .background(Color.paper)
-        .onDisappear {
-            controller?.destroy()
-            controller = nil
+        // Another item, or none. (Not on disappearing: on an iPhone the page can be told it
+        // disappeared as it's pushed, while it's still the one on screen.)
+        .onChange(of: nav.trashItem) { _, id in
+            if let t = item, t.id != shownId {
+                start(t)
+            } else if id == nil {
+                controller?.destroy()
+                controller = nil
+                shownId = nil
+            }
         }
     }
 
@@ -198,13 +208,19 @@ struct TrashDetailView: View {
         return "Was in \(was). \(repo.deletedBy(t)) \(Fmt.rel(t.trashedMs).lowercased()). Gone for good after \(Fmt.day(t.expiresMs))."
     }
 
+    private func start(_ t: TrashItem) {
+        shownId = t.id
+        Task { await show(t) }
+    }
+
     private func show(_ t: TrashItem) async {
         loaded = false
         error = nil
         guard t.kind == "note" else { return }
-        if controller == nil { controller = EditorController(api: repo.api) }
+        if controller == nil { controller = EditorPool.take(api: repo.api) }
         do {
             let text = try await repo.trashText(t.id)
+            guard shownId == t.id else { return }  // another item was picked meanwhile
             controller?.call("preview", .object([
                 "text": .string(text),
                 "spaceId": .int(t.spaceId),
@@ -216,6 +232,7 @@ struct TrashDetailView: View {
             loaded = true
         } catch is CancellationError {
         } catch {
+            guard shownId == t.id else { return }
             self.error = (error as? APIError)?.offline == true ? "Connect to the internet to look at it." : errorText(error)
         }
     }
