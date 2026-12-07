@@ -108,6 +108,8 @@ struct TrashListView: View {
         do {
             nav.trash = try await repo.trash()
             nav.trashError = nil
+        } catch is CancellationError {
+            // The list went away (or is being shown again, which loads it again).
         } catch {
             nav.trashError = (error as? APIError)?.offline == true ? "The trash is on your server. Connect to the internet to see it." : errorText(error)
         }
@@ -212,6 +214,7 @@ struct TrashDetailView: View {
                 "platform": .string(Platform.isMac ? "mac" : "ios"),
             ]))
             loaded = true
+        } catch is CancellationError {
         } catch {
             self.error = (error as? APIError)?.offline == true ? "Connect to the internet to look at it." : errorText(error)
         }

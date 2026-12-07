@@ -19,16 +19,12 @@ final class DogEarUITests: XCTestCase {
         app = XCUIApplication()
         app.launchArguments = ["-ui-testing"]
         #if os(iOS)
-        XCUIDevice.shared.appearance = .light
         if UIDevice.current.userInterfaceIdiom == .pad { XCUIDevice.shared.orientation = .landscapeLeft }
         #endif
         app.launch()
     }
 
     override func tearDownWithError() throws {
-        #if os(iOS)
-        XCUIDevice.shared.appearance = .light
-        #endif
         app.terminate()
     }
 
@@ -86,17 +82,11 @@ final class DogEarUITests: XCTestCase {
         tap(note("Diffraction limit"))
         waitForEditor(settle: 12)
         shot("note")
-        #if os(iOS)
-        // The app follows the system into dark mode.
-        XCUIDevice.shared.appearance = .dark
-        XCTAssertTrue(waitForDarkScreen(timeout: 20), "The app didn't turn dark with the system")
-        sleep(2)
-        shot("dark")
-        #endif
     }
 
     /// The rest of the app opens and shows what it should: settings, sign-in and security, people
-    /// and security, the trash, a note's history, sharing a notebook.
+    /// and security, the trash, a note's history, sharing a notebook, and (iPhone and iPad) the
+    /// dark theme.
     func testSettingsPeopleTrashHistoryAndSharing() throws {
         signIn()
         _ = note("Groceries", timeout: 60)
@@ -179,6 +169,19 @@ final class DogEarUITests: XCTestCase {
         #endif
         sleep(3)
         shot("activity")
+
+        // Settings, Appearance: dark, and a note in it.
+        #if os(iOS)
+        tap(app.navigationBars["People and security"].buttons.element(boundBy: 0))
+        tap(app.buttons["Theme"].firstMatch)
+        tap(app.buttons["Dark"].firstMatch)
+        XCTAssertTrue(waitForDarkScreen(timeout: 10), "The app didn't turn dark")
+        tap(app.buttons["Done"].firstMatch)
+        tap(notebook("Household"))
+        tap(note("Groceries"))
+        waitForEditor()
+        shot("dark")
+        #endif
     }
 
     /// Waits for something; if it doesn't come, keeps the screen and its hierarchy, and fails.
@@ -242,6 +245,7 @@ final class DogEarUITests: XCTestCase {
             if inSidebar && scrolls < 6 && Date().timeIntervalSince(start) > 2 {
                 scrollSidebar(attempt: scrolls)
                 scrolls += 1
+                Thread.sleep(forTimeInterval: 0.8)  // for the list to stop moving
             } else {
                 Thread.sleep(forTimeInterval: 0.5)
             }
@@ -280,9 +284,18 @@ final class DogEarUITests: XCTestCase {
         let distance = CGFloat(600 * (attempt + 1))
         if sidebar.exists { sidebar.scroll(byDeltaX: 0, deltaY: attempt % 2 == 0 ? -distance : distance) }
         #else
-        let sidebar = app.collectionViews.firstMatch
+        // An iPad's sidebar says what it is; an iPhone's is the only list on screen.
+        let named = app.collectionViews["Sidebar"]
+        let sidebar = named.exists ? named : app.collectionViews.firstMatch
         if sidebar.exists {
-            if attempt < 4 { sidebar.swipeUp() } else { sidebar.swipeDown() }
+            // A drag, not a swipe: on an iPad held sideways a test's swipe doesn't scroll the sidebar.
+            let low = sidebar.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.8))
+            let high = sidebar.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.3))
+            if attempt < 4 {
+                low.press(forDuration: 0.05, thenDragTo: high)
+            } else {
+                high.press(forDuration: 0.05, thenDragTo: low)
+            }
         }
         #endif
     }
@@ -366,7 +379,7 @@ final class DogEarUITests: XCTestCase {
     }
 
     #if os(iOS)
-    /// Waits for the screen to be mostly dark (after the system turned to dark mode).
+    /// Waits for the screen to be mostly dark (after the app was set to dark).
     private func waitForDarkScreen(timeout: TimeInterval) -> Bool {
         let deadline = Date().addingTimeInterval(timeout)
         repeat {

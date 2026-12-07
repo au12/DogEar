@@ -58,6 +58,8 @@ struct HistoryView: View {
             .task {
                 do {
                     versions = try await repo.history(noteId)
+                } catch is CancellationError {
+                    // The sheet went away first.
                 } catch {
                     self.error = (error as? APIError)?.offline == true ? "A note's history is on your server. Connect to the internet to see it." : errorText(error)
                 }
@@ -143,6 +145,7 @@ struct VersionView: View {
         .task {
             do {
                 text = try await repo.versionText(version.id)
+            } catch is CancellationError {
             } catch {
                 self.error = (error as? APIError)?.offline == true ? "Connect to the internet to see this version." : errorText(error)
             }

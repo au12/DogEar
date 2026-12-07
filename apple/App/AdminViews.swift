@@ -267,6 +267,7 @@ private struct PeopleAdmin: View {
         do {
             users = try await repo.adminUsers()
             error = nil
+        } catch is CancellationError {
         } catch {
             self.error = errorText(error)
         }
@@ -462,6 +463,7 @@ private struct SecurityAdmin: View {
         .task {
             do {
                 require = try await repo.adminSettings().require2fa
+            } catch is CancellationError {
             } catch {
                 self.error = errorText(error)
             }
@@ -566,6 +568,7 @@ private struct ActivityAdmin: View {
             rows = r
             more = r.count == 100
             error = nil
+        } catch is CancellationError {
         } catch {
             self.error = errorText(error)
         }

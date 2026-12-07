@@ -426,6 +426,7 @@ struct SecurityView: View {
         do {
             sessions = try await repo.sessions()
             error = nil
+        } catch is CancellationError {
         } catch {
             self.error = (error as? APIError)?.offline == true ? "Connect to the internet to see where you're signed in." : errorText(error)
         }

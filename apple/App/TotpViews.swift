@@ -111,6 +111,7 @@ struct TotpSetupView: View {
             .task {
                 do {
                     info = try await repo.totpBegin()
+                } catch is CancellationError {
                 } catch {
                     self.error = errorText(error)
                 }

@@ -141,6 +141,8 @@ struct ShareView: View {
     private func load() async {
         do {
             shares = try await repo.shares(folderId)
+        } catch is CancellationError {
+            return
         } catch {
             self.error = (error as? APIError)?.offline == true ? "Sharing needs a connection to your server." : errorText(error)
         }
