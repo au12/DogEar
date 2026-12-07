@@ -311,9 +311,11 @@ fun NoteScreen(repo: Repo, nav: Nav, id: String, focusBody: Boolean, initialText
     }
 
     // A note made here reached the server: edit it live from now on.
+    // (The note being left can be disposed after this one starts: it only clears its own handler.)
     DisposableEffect(id) {
-        repo.onNoteOnServer = { nid -> if (nid == id) bridge.call("goLive", JsonPrimitive(id), JsonPrimitive(repo.api.origin()), JsonPrimitive(repo.api.csrf ?: "")) }
-        onDispose { repo.onNoteOnServer = null }
+        val handler: (String) -> Unit = { nid -> if (nid == id) bridge.call("goLive", JsonPrimitive(id), JsonPrimitive(repo.api.origin()), JsonPrimitive(repo.api.csrf ?: "")) }
+        repo.onNoteOnServer = handler
+        onDispose { if (repo.onNoteOnServer === handler) repo.onNoteOnServer = null }
     }
 
     LaunchedEffect(dark, textSize, align, width) {

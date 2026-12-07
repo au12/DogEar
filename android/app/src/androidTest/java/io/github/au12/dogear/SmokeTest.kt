@@ -82,12 +82,21 @@ class SmokeTest {
         waitFor(text)
     }
 
+    /** Whether the drawer is open (it keeps where it was scrolled to, so any of its rows will do). */
+    private fun drawerOpen(): Boolean =
+        listOf("Dog-ears", "Trash", "Settings", "People and security").any { device.hasObject(By.text(it)) }
+
     /** Opens the notebook drawer (waiting for its button, and trying again if a tap is lost). */
     private fun openDrawer() {
         repeat(5) {
             dismissSystemDialogs()
+            if (drawerOpen()) return
             device.wait(Until.findObject(By.desc("Notebooks")), 5_000)?.click()
-            if (device.wait(Until.hasObject(By.text("Dog-ears")), 4_000)) return
+            val until = System.currentTimeMillis() + 4_000
+            while (System.currentTimeMillis() < until) {
+                if (drawerOpen()) return
+                Thread.sleep(250)
+            }
         }
         throw AssertionError("The notebook drawer didn't open")
     }
@@ -103,7 +112,8 @@ class SmokeTest {
                 it.click()
                 return
             }
-            val list = device.findObject(By.scrollable(true).hasDescendant(By.text("Dog-ears"))) ?: device.findObject(By.scrollable(true).hasDescendant(By.text("Trash")))
+            val list = listOf("Dog-ears", "Trash", "Tags", "Settings", "Notebooks")
+                .firstNotNullOfOrNull { device.findObject(By.scrollable(true).hasDescendant(By.text(it))) }
             if (list == null) {
                 Thread.sleep(500)
                 continue
