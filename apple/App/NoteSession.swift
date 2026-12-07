@@ -102,6 +102,7 @@ final class NoteSession {
         case .state(let nid, let state, let text, let dirty):
             if nid == id { repo.saveFromEditor(id: nid, stateBase64: state, text: text, dirty: dirty) }
         case .status(let nid, let s):
+            if nid == id || s == "reload" { AppLog.info("note \(nid): \(s)") }
             if s == "reload" { needsReopen = true } else if nid == id { status = s }
         case .peers(let nid, let names):
             if nid == id { peers = names }

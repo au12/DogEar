@@ -26,7 +26,18 @@ for t in json.load(sys.stdin).get("testNodes", []):
     echo
     echo "::endgroup::"
   done
-  grep -h "UITEST" "$RUNNER_TEMP/xcodebuild-$r.log" | head -c 80000 || true
+  for f in "$RUNNER_TEMP"/app-*.log; do
+    [ -f "$f" ] || continue
+    echo "::group::App log $(basename "$f")"
+    tail -n 300 "$f"
+    echo "::endgroup::"
+  done
+  for f in server-*.log; do
+    [ -f "$f" ] || continue
+    echo "::group::Server log $f (requests)"
+    grep -v healthz "$f" | grep -E '"url"|statusCode|"msg"' | tail -n 300 | cut -c1-400
+    echo "::endgroup::"
+  done
 fi
 for f in "$RUNNER_TEMP"/boot-*.log; do [ -f "$f" ] && { echo "== $f"; tail -5 "$f"; }; done
 exit 0

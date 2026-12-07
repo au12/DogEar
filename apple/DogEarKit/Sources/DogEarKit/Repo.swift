@@ -410,8 +410,11 @@ public final class Repo {
             sync.reachable = true
             sync.lastSynced = Date()
         } catch let e as APIError {
+            DogEarLog.write("sync: \(e.status) \(e.message)")
             if e.offline { sync.reachable = false }
-        } catch {}
+        } catch {
+            DogEarLog.write("sync: \(error)")
+        }
     }
 
     private func apply(_ res: SyncResponse) {
@@ -480,13 +483,16 @@ public final class Repo {
             do {
                 res = try await api.ysync(items)
             } catch let e as APIError {
+                DogEarLog.write("ysync: \(e.status) \(e.message)")
                 if e.offline { sync.reachable = false }
                 break
             } catch {
+                DogEarLog.write("ysync: \(error)")
                 break
             }
             for item in res.items {
                 if let err = item.error {
+                    DogEarLog.write("ysync \(item.id): \(err)")
                     if (err == "gone" || err == "forbidden") && store.docMeta(item.id)?.dirty != true { store.removeDoc(item.id) }
                     continue
                 }
@@ -538,6 +544,7 @@ public final class Repo {
                 store.removeOp(seq: nextOp.seq)
                 sync.reachable = true
             } catch let e as APIError {
+                DogEarLog.write("outbox \(op.kind) \(op.id): \(e.status) \(e.message)")
                 if e.offline {
                     sync.reachable = false
                     break
@@ -555,6 +562,7 @@ public final class Repo {
                 say(e.message)
                 needFullPull = true
             } catch {
+                DogEarLog.write("outbox \(op.kind) \(op.id): \(error)")
                 break
             }
         }
@@ -649,6 +657,7 @@ public final class Repo {
     }
 
     private func eventsEnded(_ status: Int?, failed: Bool) {
+        DogEarLog.write("events ended: status \(status.map(String.init) ?? "none"), failed \(failed)")
         events = nil
         if status == 401 {
             sessionEnded()

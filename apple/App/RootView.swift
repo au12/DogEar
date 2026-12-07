@@ -20,7 +20,13 @@ struct RootView: View {
                 SignInView()
             }
         }
+        // Ink for controls; on a Mac the tint is also the selected row's highlight, where the
+        // fold colour reads well in light and dark.
+        #if os(macOS)
+        .tint(Color.fold)
+        #else
         .tint(Color.ink)
+        #endif
         .preferredColorScheme(prefs.colorScheme)
         .toasts()
         .onChange(of: repo.stage) { _, stage in

@@ -273,6 +273,7 @@ jobs:
         run: |
           set -o pipefail
           sudo automationmodetool enable-automationmode-without-authentication || true
+          nohup log stream --style compact --predicate 'subsystem == "io.github.au12.dogear"' > "$RUNNER_TEMP/app-mac.log" 2>&1 &
           xcodebuild test -project DogEar.xcodeproj -scheme DogEar-macOS -destination "platform=macOS" \
             -resultBundlePath "$RUNNER_TEMP/mac.xcresult" \
             CODE_SIGN_IDENTITY=- CODE_SIGN_STYLE=Manual DEVELOPMENT_TEAM= MARKETING_VERSION="$VERSION" \
@@ -365,6 +366,10 @@ jobs:
           TEST_RUNNER_DOGEAR_SERVER: http://localhost:3643
         run: |
           set -o pipefail
+          for d in iphone=${{ steps.sim.outputs.iphone }} ipad=${{ steps.sim.outputs.ipad }}; do
+            xcrun simctl bootstatus "${d#*=}" -b > /dev/null 2>&1 || true
+            nohup xcrun simctl spawn "${d#*=}" log stream --style compact --predicate 'subsystem == "io.github.au12.dogear"' > "$RUNNER_TEMP/app-${d%%=*}.log" 2>&1 &
+          done
           xcodebuild test -project DogEar.xcodeproj -scheme DogEar-iOS \
             -destination "id=${{ steps.sim.outputs.iphone }}" -destination "id=${{ steps.sim.outputs.ipad }}" \
             -resultBundlePath "$RUNNER_TEMP/ios.xcresult" \

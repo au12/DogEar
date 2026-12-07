@@ -305,23 +305,23 @@ struct NoteRow: View {
         VStack(alignment: .leading, spacing: 4) {
             Text(note.title.isEmpty ? "Untitled" : note.title)
                 .font(.headline)
-                .foregroundStyle(Color.ink)
+                .rowText(.title)
                 .lineLimit(1)
             if !note.excerpt.isEmpty {
                 Text(note.excerpt)
                     .font(.subheadline)
-                    .foregroundStyle(Color.pencil)
+                    .rowText(.body)
                     .lineLimit(2)
             }
             HStack(spacing: 6) {
                 Text(meta)
+                    .rowText(.meta)
                     .lineLimit(1)
                 ForEach(note.tags.prefix(3), id: \.self) { t in
-                    Text("#\(t)").foregroundStyle(Color.fold).lineLimit(1)
+                    TagText(tag: t)
                 }
             }
             .font(.caption)
-            .foregroundStyle(Color.faint)
         }
         .padding(.vertical, 4)
         .frame(maxWidth: .infinity, alignment: .leading)
@@ -348,13 +348,13 @@ struct SearchRow: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 3) {
-            Text(hit.title).font(.headline).foregroundStyle(Color.ink).lineLimit(1)
+            Text(hit.title).font(.headline).rowText(.title).lineLimit(1)
             if !hit.plainSnippet.isEmpty {
-                Text(hit.plainSnippet).font(.subheadline).foregroundStyle(Color.pencil).lineLimit(2)
+                Text(hit.plainSnippet).font(.subheadline).rowText(.body).lineLimit(2)
             }
             Text([Fmt.rel(hit.updatedMs), folder ?? ""].filter { !$0.isEmpty }.joined(separator: " · "))
                 .font(.caption)
-                .foregroundStyle(Color.faint)
+                .rowText(.meta)
         }
         .padding(.vertical, 3)
     }

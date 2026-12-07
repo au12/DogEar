@@ -227,11 +227,16 @@ extension SidebarView {
                 Divider()
                 Button { Task { await repo.syncOnce() } } label: { Label("Sync now", systemImage: "arrow.triangle.2.circlepath") }
             } label: {
+                #if os(macOS)
+                // A Mac toolbar draws a menu's label as a symbol.
+                Label("Account", systemImage: "person.crop.circle")
+                #else
                 if let me = repo.me {
                     PersonDot(name: me.displayName, color: me.color, size: 26)
                 } else {
                     Image(systemName: "person.crop.circle")
                 }
+                #endif
             }
             .accessibilityLabel("Account and settings")
         }

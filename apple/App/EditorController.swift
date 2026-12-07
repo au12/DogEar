@@ -179,9 +179,7 @@ final class EditorController: NSObject {
             }
         case "signedOut": onEvent?(.signedOut)
         case "log":
-            #if DEBUG
-            print("DogEar page \(s("level")): \(s("message"))")
-            #endif
+            AppLog.info("page \(s("level")): \(s("message"))")
         case "ws:open": if let sid = i("sid") { openSocket(sid, s("url")) }
         case "ws:send":
             if let sid = i("sid"), let t = sockets[sid], let bytes = Data(base64Encoded: s("data")) {
@@ -205,9 +203,11 @@ final class EditorController: NSObject {
     private func openSocket(_ sid: Int, _ url: String) {
         // Only ever to our own server, which is who the session cookie is for.
         guard let target = URL(string: url), let server = api.server, target.host == server.host, target.path == "/api/collab" else {
+            AppLog.info("live \(sid): refused \(url)")
             wsEvent(sid, "close", code: 1008, reason: "refused")
             return
         }
+        AppLog.info("live \(sid): connecting to \(target.absoluteString)")
         var req = URLRequest(url: target)
         req.setValue(api.origin, forHTTPHeaderField: "Origin")
         req.setValue(api.userAgent, forHTTPHeaderField: "User-Agent")
@@ -241,11 +241,15 @@ final class EditorController: NSObject {
     }
 
     fileprivate func socketOpened(_ taskId: Int) {
-        if let sid = socketIds[taskId] { wsEvent(sid, "open") }
+        if let sid = socketIds[taskId] {
+            AppLog.info("live \(sid): open")
+            wsEvent(sid, "open")
+        }
     }
 
     fileprivate func socketClosed(_ taskId: Int, code: Int, reason: String) {
         guard let sid = socketIds.removeValue(forKey: taskId) else { return }
+        AppLog.info("live \(sid): closed \(code) \(reason)")
         sockets.removeValue(forKey: sid)
         wsEvent(sid, "close", code: code, reason: reason)
     }
@@ -288,6 +292,7 @@ extension EditorController: WKNavigationDelegate {
 
     func webViewWebContentProcessDidTerminate(_ webView: WKWebView) {
         // The page's process was stopped (memory): start it again; the note reopens from what's saved.
+        AppLog.info("editor page: its process ended; reloading")
         ready = false
         queue.removeAll()
         onEvent?(.status(id: "", status: "reload"))

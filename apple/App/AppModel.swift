@@ -16,6 +16,7 @@ final class AppModel {
     private let monitor = NWPathMonitor()
 
     private init() {
+        AppLog.setUp()
         let fm = FileManager.default
         var dir = fm.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0].appendingPathComponent("DogEar", isDirectory: true)
         if ProcessInfo.processInfo.arguments.contains("-ui-testing") {

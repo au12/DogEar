@@ -384,6 +384,7 @@ struct NoteView: View {
         let id = self.id
         repo.onNoteOnServer = { [weak s] nid in
             guard nid == id, let s else { return }
+            AppLog.info("note \(id): on the server now, going live")
             s.call("goLive", .string(id), .string(repo.api.origin), .str(repo.api.csrf))
         }
         Task { await s.open() }

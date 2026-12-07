@@ -215,3 +215,44 @@ func attempt(_ repo: Repo, _ work: @escaping () async throws -> Void) {
         }
     }
 }
+
+/// Text in a list row: ink, pencil and faint on paper, and the system's own colours on a selected
+/// row's highlight (where ink would be dark on dark).
+struct RowText: ViewModifier {
+    enum Level { case title, body, meta }
+    let level: Level
+    @Environment(\.backgroundProminence) private var prominence
+
+    @ViewBuilder
+    func body(content: Content) -> some View {
+        if prominence == .increased {
+            switch level {
+            case .title: content.foregroundStyle(.primary)
+            case .body: content.foregroundStyle(.secondary)
+            case .meta: content.foregroundStyle(.secondary)
+            }
+        } else {
+            switch level {
+            case .title: content.foregroundStyle(Color.ink)
+            case .body: content.foregroundStyle(Color.pencil)
+            case .meta: content.foregroundStyle(Color.faint)
+            }
+        }
+    }
+}
+
+extension View {
+    func rowText(_ level: RowText.Level) -> some View { modifier(RowText(level: level)) }
+}
+
+/// A tag in a list row: in the fold colour, or plain on a selected row's highlight.
+struct TagText: View {
+    let tag: String
+    @Environment(\.backgroundProminence) private var prominence
+
+    var body: some View {
+        Text("#\(tag)")
+            .foregroundStyle(prominence == .increased ? AnyShapeStyle(.primary) : AnyShapeStyle(Color.fold))
+            .lineLimit(1)
+    }
+}

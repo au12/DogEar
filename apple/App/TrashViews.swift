@@ -25,12 +25,12 @@ struct TrashListView: View {
             Section {
                 ForEach(nav.trash ?? []) { t in
                     HStack(alignment: .top, spacing: 12) {
-                        Image(systemName: t.kind == "folder" ? "folder" : "doc.text").foregroundStyle(Color.pencil).frame(width: 20)
+                        Image(systemName: t.kind == "folder" ? "folder" : "doc.text").rowText(.body).frame(width: 20)
                         VStack(alignment: .leading, spacing: 3) {
-                            Text(t.title).font(.headline).foregroundStyle(Color.ink).lineLimit(1)
+                            Text(t.title).font(.headline).rowText(.title).lineLimit(1)
                             Text("\(repo.deletedBy(t)) \(Fmt.rel(t.trashedMs).lowercased())" + (t.kind == "folder" ? ", with \(Fmt.plural(t.itemCount, "note"))" : ""))
                                 .font(.caption)
-                                .foregroundStyle(Color.faint)
+                                .rowText(.meta)
                         }
                     }
                     .padding(.vertical, 3)
