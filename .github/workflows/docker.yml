@@ -220,13 +220,13 @@ jobs:
             android/app/build/reports/androidTests/
           retention-days: 14
 
-  # The iPhone, iPad and Mac apps: the data layer's tests against a real server, then the apps
-  # on iPhone and iPad simulators and on the Mac against a server with the demo notes (sign in,
-  # read, write, check the server got it, screenshots), then the builds that go in releases.
-  apple:
+  # The Mac app: the data layer's tests against a real server, then the app against a server
+  # with the demo notes (sign in, read, write, check the server got it, screenshots), then the
+  # iPhone and Mac builds that go in releases.
+  apple-mac:
     needs: test
     runs-on: macos-26
-    timeout-minutes: 75
+    timeout-minutes: 60
     outputs:
       signed: ${{ steps.builds.outputs.signed }}
     env:
@@ -242,22 +242,10 @@ jobs:
           npm ci --no-audit --no-fund
           npm run build
           npm run build:apple
-      - name: Start two servers with the demo notes (one for the apps, one for the data layer's tests)
-        run: |
-          for port in 3643 3644; do
-            mkdir -p "ci-$port/config" "ci-$port/notes"
-            sh scripts/demo-notes.sh "ci-$port/notes"
-            PORT=$port DOGEAR_CONFIG="$PWD/ci-$port/config" DOGEAR_NOTES="$PWD/ci-$port/notes" DOGEAR_ADMIN_USER=alex DOGEAR_ADMIN_PASSWORD=correct-horse-battery \
-              nohup node server/dist/index.js > "server-$port.log" 2>&1 &
-          done
-          for port in 3643 3644; do
-            for i in $(seq 1 60); do curl -sf "http://localhost:$port/healthz" > /dev/null && break; sleep 1; done
-            curl -sf "http://localhost:$port/healthz"
-          done
+      - name: Start two servers with the demo notes (one for the app, one for the data layer's tests)
+        run: sh apple/scripts/ci-servers.sh 3643 3644
       - name: Xcode
-        run: |
-          xcodebuild -version
-          xcrun simctl list runtimes
+        run: xcodebuild -version
       - name: Test the data layer (DogEarKit)
         working-directory: apple/DogEarKit
         env:
@@ -268,13 +256,6 @@ jobs:
         run: |
           brew install xcodegen
           xcodegen generate
-      - name: Pick the simulators (and start them while the Mac app is tested)
-        id: sim
-        run: |
-          python3 apple/scripts/pick-simulators.py | tee -a "$GITHUB_OUTPUT"
-          for udid in $(grep -E '^(iphone|ipad)=' "$GITHUB_OUTPUT" | tail -2 | cut -d= -f2); do
-            nohup xcrun simctl bootstatus "$udid" -b > "$RUNNER_TEMP/boot-$udid.log" 2>&1 &
-          done
       - name: Build the Mac app and test it
         working-directory: apple
         env:
@@ -287,51 +268,9 @@ jobs:
             CODE_SIGN_IDENTITY=- CODE_SIGN_STYLE=Manual DEVELOPMENT_TEAM= MARKETING_VERSION="$VERSION" \
             2>&1 | tee "$RUNNER_TEMP/xcodebuild-mac.log" | grep -iE "error:|test case|test suite|executed|UITEST|\*\* " || true
           grep -q "\*\* TEST SUCCEEDED \*\*" "$RUNNER_TEMP/xcodebuild-mac.log" || { grep -E "error" "$RUNNER_TEMP/xcodebuild-mac.log" | head -100; exit 1; }
-      - name: Build the iPhone and iPad app and test it on ${{ steps.sim.outputs.names }}
-        # Also when the Mac step failed, so one run shows what's wrong on both.
-        if: ${{ !cancelled() && steps.sim.outcome == 'success' }}
-        working-directory: apple
-        env:
-          TEST_RUNNER_DOGEAR_SERVER: http://localhost:3643
-        run: |
-          set -o pipefail
-          xcodebuild test -project DogEar.xcodeproj -scheme DogEar-iOS \
-            -destination "id=${{ steps.sim.outputs.iphone }}" -destination "id=${{ steps.sim.outputs.ipad }}" \
-            -resultBundlePath "$RUNNER_TEMP/ios.xcresult" \
-            CODE_SIGNING_ALLOWED=NO MARKETING_VERSION="$VERSION" \
-            2>&1 | tee "$RUNNER_TEMP/xcodebuild-ios.log" | grep -iE "error:|test case|test suite|executed|UITEST|\*\* " || true
-          grep -q "\*\* TEST SUCCEEDED \*\*" "$RUNNER_TEMP/xcodebuild-ios.log" || { grep -E "error" "$RUNNER_TEMP/xcodebuild-ios.log" | head -100; exit 1; }
       - name: Collect the screenshots
         if: always()
-        run: |
-          for r in ios mac; do
-            if [ -d "$RUNNER_TEMP/$r.xcresult" ]; then
-              xcrun xcresulttool export attachments --path "$RUNNER_TEMP/$r.xcresult" --output-path "$RUNNER_TEMP/attachments-$r" > /dev/null \
-                && python3 apple/scripts/export-screenshots.py "$RUNNER_TEMP/attachments-$r" shots-apple "$r" || true
-            fi
-          done
-      - name: What went wrong in the app tests
-        if: failure()
-        run: |
-          for r in mac ios; do
-            [ -d "$RUNNER_TEMP/$r.xcresult" ] || continue
-            echo "::group::$r test results"
-            xcrun xcresulttool get test-results tests --path "$RUNNER_TEMP/$r.xcresult" --compact | python3 -c 'import json,sys
-          def walk(n, d=0):
-              if n.get("nodeType") in ("Test Case", "Failure Message", "Device", "Test Suite", "Repetition"):
-                  print("  " * d + n.get("nodeType", "") + ": " + n.get("name", "") + (" [" + n["result"] + "]" if n.get("result") else ""))
-              for c in n.get("children", []): walk(c, d + 1)
-          for t in json.load(sys.stdin).get("testNodes", []): walk(t)' || true
-            echo "::endgroup::"
-            for f in "$RUNNER_TEMP/attachments-$r"/*.txt; do
-              [ -f "$f" ] || continue
-              echo "::group::$r attachment $(basename "$f")"
-              head -c 60000 "$f"
-              echo "::endgroup::"
-            done
-          done
-          for f in "$RUNNER_TEMP"/boot-*.log; do [ -f "$f" ] && { echo "== $f"; tail -5 "$f"; }; done
-          true
+        run: sh apple/scripts/ci-results.sh mac
       - name: Build the apps for release
         id: builds
         working-directory: apple
@@ -352,45 +291,117 @@ jobs:
             DogEar-*.ipa
             DogEar-*-mac.zip
           retention-days: 30
-      - name: Publish the screenshots (branch "screenshots-apple", used by the README)
-        if: github.ref == 'refs/heads/main' && github.event_name == 'push' && hashFiles('shots-apple/*.png') != ''
+      - if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: apple-mac-shots
+          path: shots-apple/
+          if-no-files-found: ignore
+          retention-days: 7
+      - if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: apple-mac-logs
+          path: |
+            server-*.log
+            ${{ runner.temp }}/*.log
+          retention-days: 14
+
+  # The iPhone and iPad app on simulators, against a server with the demo notes.
+  apple-ios:
+    needs: test
+    runs-on: macos-26
+    timeout-minutes: 60
+    env:
+      VERSION: ${{ needs.test.outputs.version }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: Pick the simulators, and start them while everything else is built
+        id: sim
         run: |
-          rm -f shots-apple/failure-*.png
-          cd shots-apple
-          git init -q -b screenshots-apple
+          python3 apple/scripts/pick-simulators.py | tee -a "$GITHUB_OUTPUT"
+          for udid in $(grep -E '^(iphone|ipad)=' "$GITHUB_OUTPUT" | tail -2 | cut -d= -f2); do
+            nohup xcrun simctl bootstatus "$udid" -b > "$RUNNER_TEMP/boot-$udid.log" 2>&1 &
+          done
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - name: Build the server and the note editor
+        run: |
+          npm ci --no-audit --no-fund
+          npm run build
+          npm run build:apple
+      - name: Start a server with the demo notes
+        run: sh apple/scripts/ci-servers.sh 3643
+      - name: Generate the Xcode project
+        working-directory: apple
+        run: |
+          brew install xcodegen
+          xcodegen generate
+      - name: Build the app and test it on ${{ steps.sim.outputs.names }}
+        working-directory: apple
+        env:
+          TEST_RUNNER_DOGEAR_SERVER: http://localhost:3643
+        run: |
+          set -o pipefail
+          xcodebuild test -project DogEar.xcodeproj -scheme DogEar-iOS \
+            -destination "id=${{ steps.sim.outputs.iphone }}" -destination "id=${{ steps.sim.outputs.ipad }}" \
+            -resultBundlePath "$RUNNER_TEMP/ios.xcresult" \
+            CODE_SIGNING_ALLOWED=NO MARKETING_VERSION="$VERSION" \
+            2>&1 | tee "$RUNNER_TEMP/xcodebuild-ios.log" | grep -iE "error:|test case|test suite|executed|UITEST|\*\* " || true
+          grep -q "\*\* TEST SUCCEEDED \*\*" "$RUNNER_TEMP/xcodebuild-ios.log" || { grep -E "error" "$RUNNER_TEMP/xcodebuild-ios.log" | head -100; exit 1; }
+      - name: Collect the screenshots
+        if: always()
+        run: sh apple/scripts/ci-results.sh ios
+      - if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: apple-ios-shots
+          path: shots-apple/
+          if-no-files-found: ignore
+          retention-days: 7
+      - if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: apple-ios-logs
+          path: |
+            server-*.log
+            ${{ runner.temp }}/*.log
+          retention-days: 14
+
+  # The Apple apps' screenshots: on the "screenshots-apple" branch (used by the README) when
+  # both test jobs passed, else what the failing tests saw on "ci-apple-failure".
+  apple-screenshots:
+    needs: [apple-mac, apple-ios]
+    if: always() && github.ref == 'refs/heads/main' && github.event_name == 'push' && needs.apple-mac.result != 'skipped'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: apple-*-shots
+          path: shots
+          merge-multiple: true
+        continue-on-error: true
+      - name: Publish
+        run: |
+          [ -n "$(ls shots/*.png 2>/dev/null)" ] || { echo "No screenshots"; exit 0; }
+          if [ "${{ needs.apple-mac.result }}" = "success" ] && [ "${{ needs.apple-ios.result }}" = "success" ]; then
+            branch=screenshots-apple
+            rm -f shots/failure-*.png
+          else
+            branch=ci-apple-failure
+          fi
+          cd shots
+          git init -q -b "$branch"
           git config user.name "github-actions[bot]"
           git config user.email "41898499+github-actions[bot]@users.noreply.github.com"
           git add *.png
           git commit -qm "Screenshots of the iPhone, iPad and Mac apps at ${GITHUB_SHA::7}"
-          git push -qf "https://x-access-token:${{ secrets.GITHUB_TOKEN }}@github.com/${GITHUB_REPOSITORY}.git" screenshots-apple
-      - name: Publish what a failed run showed (branch "ci-apple-failure")
-        if: failure() && github.ref == 'refs/heads/main' && github.event_name == 'push' && hashFiles('shots-apple/*.png') != ''
-        run: |
-          cd shots-apple
-          git init -q -b ci-apple-failure
-          git config user.name "github-actions[bot]"
-          git config user.email "41898499+github-actions[bot]@users.noreply.github.com"
-          git add *.png
-          git commit -qm "What the app tests saw at ${GITHUB_SHA::7}"
-          git push -qf "https://x-access-token:${{ secrets.GITHUB_TOKEN }}@github.com/${GITHUB_REPOSITORY}.git" ci-apple-failure
-      - if: always()
-        uses: actions/upload-artifact@v4
-        with:
-          name: apple-logs
-          path: |
-            server-*.log
-            shots-apple/
-            ${{ runner.temp }}/*.log
-          retention-days: 14
-      - if: failure()
-        uses: actions/upload-artifact@v4
-        with:
-          name: apple-test-results
-          path: ${{ runner.temp }}/*.xcresult
-          retention-days: 7
+          git push -qf "https://x-access-token:${{ secrets.GITHUB_TOKEN }}@github.com/${GITHUB_REPOSITORY}.git" "$branch"
 
   release:
-    needs: [test, image, android, apple]
+    needs: [test, image, android, apple-mac, apple-ios]
     if: needs.test.outputs.release == 'true'
     runs-on: ubuntu-latest
     steps:
@@ -404,7 +415,7 @@ jobs:
       - name: Release notes
         run: |
           cp docs/release-notes.md "$RUNNER_TEMP/notes.md"
-          if [ "${{ needs.apple.outputs.signed }}" != "true" ]; then
+          if [ "${{ needs.apple-mac.outputs.signed }}" != "true" ]; then
             printf '\n> The iPhone and iPad app (`.ipa`) is unsigned: install it with AltStore or Sideloadly, which sign it with your Apple ID. The Mac app is not notarized: the first time, open it from System Settings, Privacy & Security, Open Anyway. See [apple/README.md](https://github.com/au12/DogEar/blob/main/apple/README.md).\n' >> "$RUNNER_TEMP/notes.md"
           fi
           if [ "${{ needs.android.outputs.signed }}" != "true" ]; then
