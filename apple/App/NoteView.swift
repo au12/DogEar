@@ -111,7 +111,11 @@ struct NoteView: View {
     private func observing(_ content: some View) -> some View {
         content
             .onAppear { start() }
-            .onDisappear { stop() }
+            // SwiftUI can say a view disappeared while it's still the note on screen (on an
+            // iPhone, as the split view pushes it), so the page closes only once another note
+            // (or none) is chosen. A view that goes away for good closes its page as it goes.
+            .onDisappear { if nav.note != id { stop() } }
+            .onChange(of: nav.note) { _, n in if n != id { stop() } }
             .onChange(of: titleFocused) { _, f in if !f { commitTitle() } }
             .onChange(of: note?.title) { _, t in titleChanged(t) }
             .onChange(of: phase) { _, p in

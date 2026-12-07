@@ -226,11 +226,22 @@ struct RowText: ViewModifier {
     @ViewBuilder
     func body(content: Content) -> some View {
         if prominence == .increased {
+            #if os(macOS)
+            // The highlight is the accent colour (the fold, or the colour chosen in System
+            // Settings); the system's own colours read on it.
             switch level {
             case .title: content.foregroundStyle(.primary)
             case .body: content.foregroundStyle(.secondary)
             case .meta: content.foregroundStyle(.secondary)
             }
+            #else
+            // The highlight is ink: dark in light mode and light in dark mode, so paper reads on it.
+            switch level {
+            case .title: content.foregroundStyle(Color.paper)
+            case .body: content.foregroundStyle(Color.paper.opacity(0.8))
+            case .meta: content.foregroundStyle(Color.paper.opacity(0.7))
+            }
+            #endif
         } else {
             switch level {
             case .title: content.foregroundStyle(Color.ink)
@@ -252,7 +263,15 @@ struct TagText: View {
 
     var body: some View {
         Text("#\(tag)")
-            .foregroundStyle(prominence == .increased ? AnyShapeStyle(.primary) : AnyShapeStyle(Color.fold))
+            .foregroundStyle(prominence == .increased ? selected : AnyShapeStyle(Color.fold))
             .lineLimit(1)
+    }
+
+    private var selected: AnyShapeStyle {
+        #if os(macOS)
+        return AnyShapeStyle(.primary)
+        #else
+        return AnyShapeStyle(Color.paper)
+        #endif
     }
 }

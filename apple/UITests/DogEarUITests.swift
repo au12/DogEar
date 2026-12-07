@@ -109,7 +109,7 @@ final class DogEarUITests: XCTestCase {
         tap(app.buttons["Note options"].firstMatch)
         tap(app.buttons["Version history"].firstMatch)
         #endif
-        XCTAssertTrue(app.buttons["Close"].firstMatch.waitForExistence(timeout: 15), "No version history")
+        expect(app.buttons["Close"].firstMatch, timeout: 15, "No version history")
         sleep(2)
         shot("history")
         tap(app.buttons["Close"].firstMatch)
@@ -123,7 +123,7 @@ final class DogEarUITests: XCTestCase {
         tap(app.buttons["Notebook options"].firstMatch)
         tap(app.buttons["Share…"].firstMatch)
         #endif
-        XCTAssertTrue(text(startingWith: "Everything in this notebook is shared").waitForExistence(timeout: 15), "No sharing")
+        expect(text(startingWith: "Everything in this notebook is shared"), timeout: 15, "No sharing")
         sleep(1)
         shot("share")
         tap(app.buttons["Done"].firstMatch)
@@ -142,7 +142,7 @@ final class DogEarUITests: XCTestCase {
         sleep(2)
         shotScreen("settings")
         tap(app.toolbars.buttons["Security"].firstMatch)
-        XCTAssertTrue(text(startingWith: "Where you").waitForExistence(timeout: 15), "No sessions in Settings")
+        expect(text(startingWith: "Where you"), timeout: 15, "No sessions in Settings")
         sleep(2)
         shotScreen("security")
         app.typeKey("w", modifierFlags: .command)
@@ -153,17 +153,17 @@ final class DogEarUITests: XCTestCase {
         if isPhone { back() }
         tap(app.buttons["Account and settings"].firstMatch)
         tap(app.buttons["Settings"].firstMatch)
-        XCTAssertTrue(app.buttons["Sign-in and security"].firstMatch.waitForExistence(timeout: 15), "No settings")
+        expect(app.buttons["Sign-in and security"].firstMatch, timeout: 15, "No settings")
         sleep(1)
         shot("settings")
         tap(app.buttons["Sign-in and security"].firstMatch)
-        XCTAssertTrue(text(startingWith: "Where you").waitForExistence(timeout: 15), "No sessions")
+        expect(text(startingWith: "Where you"), timeout: 15, "No sessions")
         sleep(2)
         shot("security")
         back()
         tap(app.buttons["People and security"].firstMatch)
         #endif
-        XCTAssertTrue(app.buttons["Add person"].firstMatch.waitForExistence(timeout: 15), "No people")
+        expect(app.buttons["Add person"].firstMatch, timeout: 15, "No people")
         sleep(2)
         shot("people")
         #if os(macOS)
@@ -173,6 +173,17 @@ final class DogEarUITests: XCTestCase {
         #endif
         sleep(3)
         shot("activity")
+    }
+
+    /// Waits for something; if it doesn't come, keeps the screen and its hierarchy, and fails.
+    private func expect(_ e: XCUIElement, timeout: TimeInterval, _ message: String) {
+        if e.waitForExistence(timeout: timeout) { return }
+        let tree = XCTAttachment(string: app.debugDescription)
+        tree.name = "hierarchy-\(platform)-\(slug(message))"
+        tree.lifetime = .keepAlways
+        add(tree)
+        failureShot(message)
+        XCTFail(message)
     }
 
     /// Text on screen that starts with this, in any case (headers can be shown in capitals). A Mac
@@ -195,29 +206,51 @@ final class DogEarUITests: XCTestCase {
 
     private func notebook(_ name: String, timeout: TimeInterval = 15) -> XCUIElement { row("notebook:\(name)", label: name, timeout: timeout) }
 
-    /// The on-screen element with this identifier, or else one whose label starts with this text
-    /// (lists can also have empty, zero-size elements with the same identifier).
+    /// The on-screen row with this identifier, or else one whose words start with this text.
+    /// Sidebar rows further down (the trash) are scrolled to. Only first matches are looked up:
+    /// listing every element of a busy screen can take longer than a query is allowed.
     private func row(_ id: String, label: String? = nil, timeout: TimeInterval) -> XCUIElement {
-        let deadline = Date().addingTimeInterval(timeout)
-        let onScreen: (XCUIElement) -> Bool = { $0.exists && $0.frame.width > 1 && $0.frame.height > 1 && $0.isHittable }
+        let start = Date()
+        let deadline = start.addingTimeInterval(timeout)
+        let byId = app.descendants(matching: .any).matching(identifier: id).firstMatch
+        let inSidebar = id.hasPrefix("list:") || id.hasPrefix("notebook:")
+        var scrolls = 0
         repeat {
-            let matches = app.descendants(matching: .any).matching(identifier: id).allElementsBoundByIndex
-            if let e = matches.first(where: onScreen) { return e }
-            if let label {
+            if byId.exists && byId.isHittable { return byId }
+            if !byId.exists, let label {
                 for list in lists {
-                    let byLabel = list.descendants(matching: .any).matching(NSPredicate(format: "label BEGINSWITH %@", label)).allElementsBoundByIndex
-                    if let e = byLabel.first(where: onScreen) { return e }
+                    let e = list.descendants(matching: .any).matching(NSPredicate(format: "label BEGINSWITH %@ OR value BEGINSWITH %@", label, label)).firstMatch
+                    if e.exists && e.isHittable { return e }
                 }
             }
-            Thread.sleep(forTimeInterval: 0.5)
+            // Not there after a couple of seconds: it may be further down the sidebar.
+            if inSidebar && scrolls < 8 && Date().timeIntervalSince(start) > 2 {
+                scrollSidebar(down: scrolls < 4)
+                scrolls += 1
+            } else {
+                Thread.sleep(forTimeInterval: 0.5)
+            }
         } while Date() < deadline
         let tree = XCTAttachment(string: app.debugDescription)
-        tree.name = "hierarchy-\(id)"
+        tree.name = "hierarchy-\(platform)-\(slug(id))"
         tree.lifetime = .keepAlways
         add(tree)
         failureShot(id)
         XCTFail("\(id) isn't on screen")
-        return app.descendants(matching: .any).matching(identifier: id).firstMatch
+        return byId
+    }
+
+    /// Scrolls the sidebar (the first list on screen) down, or back up.
+    private func scrollSidebar(down: Bool) {
+        #if os(macOS)
+        let sidebar = app.outlines.firstMatch
+        if sidebar.exists { sidebar.scroll(byDeltaX: 0, deltaY: down ? -300 : 300) }
+        #else
+        let sidebar = app.collectionViews.firstMatch
+        if sidebar.exists {
+            if down { sidebar.swipeUp() } else { sidebar.swipeDown() }
+        }
+        #endif
     }
 
     /// Where rows are: lists and outlines (not titles or toolbars).
@@ -243,7 +276,7 @@ final class DogEarUITests: XCTestCase {
     }
 
     private func type(_ field: XCUIElement, _ text: String) {
-        XCTAssertTrue(field.waitForExistence(timeout: 10), "No \(field.label) field")
+        expect(field, timeout: 10, "No \(field.label) field")
         tap(field)
         if let current = field.value as? String, !current.isEmpty, current != field.placeholderValue {
             field.typeText(String(repeating: XCUIKeyboardKey.delete.rawValue, count: current.count))
@@ -252,7 +285,7 @@ final class DogEarUITests: XCTestCase {
     }
 
     private func tap(_ e: XCUIElement) {
-        XCTAssertTrue(e.waitForExistence(timeout: 15), "Nothing to tap: \(e)")
+        expect(e, timeout: 15, "Nothing to tap: \(e)")
         #if os(macOS)
         e.click()
         #else
@@ -261,7 +294,7 @@ final class DogEarUITests: XCTestCase {
     }
 
     private func tapNear(_ e: XCUIElement, x: CGFloat, y: CGFloat) {
-        XCTAssertTrue(e.waitForExistence(timeout: 15), "Nothing to tap: \(e)")
+        expect(e, timeout: 15, "Nothing to tap: \(e)")
         let point = e.coordinate(withNormalizedOffset: CGVector(dx: x, dy: y))
         #if os(macOS)
         point.click()
@@ -282,7 +315,7 @@ final class DogEarUITests: XCTestCase {
     /// The note editor page is there and has had time to draw the note. (Nothing inside the page
     /// is looked up: with formulas it has thousands of elements, and that takes minutes.)
     private func waitForEditor() {
-        XCTAssertTrue(app.webViews.firstMatch.waitForExistence(timeout: 20), "No note editor")
+        expect(app.webViews.firstMatch, timeout: 20, "No note editor")
         sleep(6)
     }
 
@@ -294,9 +327,15 @@ final class DogEarUITests: XCTestCase {
         let image = app.windows.firstMatch.exists ? app.windows.firstMatch.screenshot() : XCUIScreen.main.screenshot()
         #endif
         let a = XCTAttachment(screenshot: image)
-        a.name = "failure-\(platform)-\(what.replacingOccurrences(of: ":", with: "-").replacingOccurrences(of: " ", with: "-"))"
+        a.name = "failure-\(platform)-\(slug(what))"
         a.lifetime = .keepAlways
         add(a)
+    }
+
+    /// A short file-name-safe version of a message.
+    private func slug(_ s: String) -> String {
+        let kept = s.lowercased().map { $0.isLetter || $0.isNumber ? $0 : "-" }
+        return String(String(kept).split(separator: "-").joined(separator: "-").prefix(50))
     }
 
     private var platform: String {

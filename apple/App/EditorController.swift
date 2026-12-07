@@ -126,7 +126,11 @@ final class EditorController: NSObject {
         webView.evaluateJavaScript("window.DogEarReceive && window.DogEarReceive(\(String(decoding: lit, as: UTF8.self)))", completionHandler: nil)
     }
 
+    private var destroyed = false
+
     func destroy() {
+        guard !destroyed else { return }
+        destroyed = true
         for t in sockets.values { t.cancel(with: .goingAway, reason: nil) }
         sockets.removeAll()
         socketIds.removeAll()

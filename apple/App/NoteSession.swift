@@ -40,7 +40,34 @@ final class NoteSession {
         self.repo = repo
         self.nav = nav
         controller = EditorController(api: repo.api)
-        controller.onEvent = { [weak self] e in self?.handle(e) }
+        // What the page saves goes to the device's copy even after the note is left: its last
+        // changes arrive just after (the page hands them over as it closes).
+        let r = repo
+        controller.onEvent = { [weak self] e in
+            if case .state(let nid, let state, let text, let dirty) = e {
+                r.saveFromEditor(id: nid, stateBase64: state, text: text, dirty: dirty)
+            } else {
+                self?.handle(e)
+            }
+        }
+    }
+
+    deinit {
+        // A view that went away without closing its note (SwiftUI doesn't always say so): the
+        // page hands over its last changes, then goes, and the note syncs the ordinary way again.
+        // (A closed session's page is let go by close().)
+        guard !closed else { return }
+        let c = controller
+        let r = repo
+        let nid = id
+        Task { @MainActor in
+            c.call("flush")
+            c.call("close")
+            try? await Task.sleep(nanoseconds: 1_500_000_000)
+            c.destroy()
+            if r.openNoteId == nid && NoteSession.openSessions[nid]?.session == nil { r.openNoteId = nil }
+            r.syncSoon(0.3)
+        }
     }
 
     /// The open session for each note, so a note made on this device can start editing live as
@@ -117,8 +144,8 @@ final class NoteSession {
                 needsReopen = false
                 sendOpen()
             }
-        case .state(let nid, let state, let text, let dirty):
-            if nid == id { repo.saveFromEditor(id: nid, stateBase64: state, text: text, dirty: dirty) }
+        case .state:
+            break  // saved as it arrives (see init)
         case .status(let nid, let s):
             if nid == id || s == "reload" { AppLog.info("note \(nid): \(s)") }
             if s == "reload" { needsReopen = true } else if nid == id { status = s }
