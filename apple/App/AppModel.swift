@@ -3,6 +3,7 @@ import Network
 import DogEarKit
 #if os(iOS)
 import BackgroundTasks
+import UIKit
 #endif
 
 /// The app's one copy of everything: settings, the server, the notes on the device.
@@ -20,9 +21,13 @@ final class AppModel {
         let fm = FileManager.default
         var dir = fm.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0].appendingPathComponent("DogEar", isDirectory: true)
         if ProcessInfo.processInfo.arguments.contains("-ui-testing") {
-            // UI tests start from a clean install: signed out, nothing kept, default settings.
+            // UI tests start from a clean install: signed out, nothing kept, default settings,
+            // and no animations to wait for.
             try? fm.removeItem(at: dir)
             if let id = Bundle.main.bundleIdentifier { UserDefaults.standard.removePersistentDomain(forName: id) }
+            #if os(iOS)
+            UIView.setAnimationsEnabled(false)
+            #endif
         }
         prefs = Prefs()
         try? fm.createDirectory(at: dir, withIntermediateDirectories: true)

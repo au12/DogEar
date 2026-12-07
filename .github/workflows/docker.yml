@@ -328,16 +328,22 @@ jobs:
             ${{ runner.temp }}/*.log
           retention-days: 14
 
-  # The iPhone and iPad app on simulators, against a server with the demo notes.
+  # The iPhone and iPad app on simulators (one each, on runners of their own: a simulator's
+  # first start is slow, and two on one runner slow each other down), against a server with the
+  # demo notes.
   apple-ios:
     needs: test
     runs-on: macos-26
     timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        device: [iphone, ipad]
     env:
       VERSION: ${{ needs.test.outputs.version }}
     steps:
       - uses: actions/checkout@v4
-      - name: Pick the simulators
+      - name: Pick the simulator
         id: sim
         run: python3 apple/scripts/pick-simulators.py | tee -a "$GITHUB_OUTPUT"
       - uses: actions/setup-node@v4
@@ -356,24 +362,22 @@ jobs:
         run: |
           brew install xcodegen
           xcodegen generate
-      - name: Build the app and test it on ${{ steps.sim.outputs.names }}
+      - name: Build the app and test it on the ${{ matrix.device }} simulator
         working-directory: apple
         env:
           TEST_RUNNER_DOGEAR_SERVER: http://localhost:3643
+          UDID: ${{ matrix.device == 'iphone' && steps.sim.outputs.iphone || steps.sim.outputs.ipad }}
         run: |
           set -o pipefail
-          # xcodebuild starts the simulators (the first start on a new runner takes minutes); each
-          # one's app log is followed once it's up.
-          for d in iphone=${{ steps.sim.outputs.iphone }} ipad=${{ steps.sim.outputs.ipad }}; do
-            (
-              udid="${d#*=}"
-              until xcrun simctl list devices | grep "$udid" | grep -q "(Booted)"; do sleep 5; done
-              sleep 20
-              xcrun simctl spawn "$udid" log stream --style compact --predicate 'subsystem == "io.github.au12.dogear"' > "$RUNNER_TEMP/app-${d%%=*}.log" 2>&1
-            ) &
-          done
-          xcodebuild test -project DogEar.xcodeproj -scheme DogEar-iOS \
-            -destination "id=${{ steps.sim.outputs.iphone }}" -destination "id=${{ steps.sim.outputs.ipad }}" \
+          echo "Testing on $(xcrun simctl list devices | grep "$UDID")"
+          # xcodebuild starts the simulator (its first start on a new runner takes minutes); its app
+          # log is followed once it's up.
+          (
+            until xcrun simctl list devices | grep "$UDID" | grep -q "(Booted)"; do sleep 5; done
+            sleep 20
+            xcrun simctl spawn "$UDID" log stream --style compact --predicate 'subsystem == "io.github.au12.dogear"' > "$RUNNER_TEMP/app-${{ matrix.device }}.log" 2>&1
+          ) &
+          xcodebuild test -project DogEar.xcodeproj -scheme DogEar-iOS -destination "id=$UDID" \
             -resultBundlePath "$RUNNER_TEMP/ios.xcresult" \
             CODE_SIGNING_ALLOWED=NO MARKETING_VERSION="$VERSION" \
             2>&1 | tee "$RUNNER_TEMP/xcodebuild-ios.log" | grep -iE "error:|test case|test suite|executed|UITEST|\*\* " || true
@@ -381,27 +385,27 @@ jobs:
       - name: Collect the screenshots
         if: always()
         run: sh apple/scripts/ci-results.sh ios
-      - name: Publish what a failed run showed (branch "ci-apple-failure-ios")
+      - name: Publish what a failed run showed (branch "ci-apple-failure-${{ matrix.device }}")
         if: failure() && github.ref == 'refs/heads/main' && github.event_name == 'push' && hashFiles('shots-apple/*') != ''
         run: |
           cd shots-apple
-          git init -q -b ci-apple-failure-ios
+          git init -q -b ci-apple-failure-${{ matrix.device }}
           git config user.name "github-actions[bot]"
           git config user.email "41898499+github-actions[bot]@users.noreply.github.com"
           git add -A
           git commit -qm "What the app tests saw at ${GITHUB_SHA::7}"
-          git push -qf "https://x-access-token:${{ secrets.GITHUB_TOKEN }}@github.com/${GITHUB_REPOSITORY}.git" ci-apple-failure-ios
+          git push -qf "https://x-access-token:${{ secrets.GITHUB_TOKEN }}@github.com/${GITHUB_REPOSITORY}.git" ci-apple-failure-${{ matrix.device }}
       - if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: apple-ios-shots
+          name: apple-${{ matrix.device }}-shots
           path: shots-apple/
           if-no-files-found: ignore
           retention-days: 7
       - if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: apple-ios-logs
+          name: apple-${{ matrix.device }}-logs
           path: |
             server-*.log
             ${{ runner.temp }}/*.log
