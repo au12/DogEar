@@ -64,5 +64,9 @@ export async function boot(api: Api): Promise<void> {
     notePath: note.path,
     theme,
     focus: params.get('focus') === '1',
+    kind: params.get('kind') === 'markdown' ? 'markdown' : 'rich',
+    mode: params.get('mode') === 'read' ? 'read' : 'edit',
+    toolbar: params.get('toolbar') === 'none' ? 'none' : 'phone',
+    platform: (params.get('platform') as OpenConfig['platform']) ?? undefined,
   });
 }

@@ -27,21 +27,29 @@ import androidx.compose.material.icons.automirrored.outlined.DriveFileMove
 import androidx.compose.material.icons.automirrored.outlined.Notes
 import androidx.compose.material.icons.automirrored.outlined.Sort
 import androidx.compose.material.icons.outlined.Add
+import androidx.compose.material.icons.outlined.AdminPanelSettings
 import androidx.compose.material.icons.outlined.Book
 import androidx.compose.material.icons.outlined.BookmarkBorder
 import androidx.compose.material.icons.outlined.Bookmarks
 import androidx.compose.material.icons.outlined.CloudOff
 import androidx.compose.material.icons.outlined.CloudSync
+import androidx.compose.material.icons.outlined.ContentCopy
+import androidx.compose.material.icons.outlined.CreateNewFolder
 import androidx.compose.material.icons.outlined.Delete
 import androidx.compose.material.icons.outlined.DriveFileRenameOutline
 import androidx.compose.material.icons.outlined.EditNote
 import androidx.compose.material.icons.outlined.ExpandLess
 import androidx.compose.material.icons.outlined.ExpandMore
+import androidx.compose.material.icons.outlined.History
+import androidx.compose.material.icons.outlined.Inbox
 import androidx.compose.material.icons.outlined.Menu
 import androidx.compose.material.icons.outlined.MoreVert
 import androidx.compose.material.icons.outlined.People
+import androidx.compose.material.icons.outlined.PersonAdd
 import androidx.compose.material.icons.outlined.Search
 import androidx.compose.material.icons.outlined.Settings
+import androidx.compose.material.icons.outlined.Tag
+import androidx.compose.material3.DrawerValue
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -62,7 +70,6 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.material3.rememberDrawerState
-import androidx.compose.material3.DrawerValue
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -76,6 +83,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.nestedscroll.nestedScroll
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -84,10 +92,14 @@ import io.github.au12.dogear.data.Note
 import io.github.au12.dogear.data.Repo
 import kotlinx.coroutines.launch
 
+/** The views of notes that aren't a notebook. */
+fun isTagView(view: String) = view.startsWith("tag:")
+
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalFoundationApi::class)
 @Composable
 fun NotesScreen(repo: Repo, nav: Nav, view: String, snackbar: SnackbarHostState) {
     val p = LocalPaper.current
+    val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val drawer = rememberDrawerState(DrawerValue.Closed)
     // Back closes the drawer (without this it went past it and left the app).
@@ -97,6 +109,7 @@ fun NotesScreen(repo: Repo, nav: Nav, view: String, snackbar: SnackbarHostState)
     val me by repo.me.collectAsState()
     val sync by repo.sync.collectAsState()
     val sort by repo.prefs.sort.collectAsState()
+    val sharesOut by repo.sharesOut.collectAsState()
     var refreshing by remember { mutableStateOf(false) }
     var menu by remember { mutableStateOf(false) }
     var sortMenu by remember { mutableStateOf(false) }
@@ -106,19 +119,25 @@ fun NotesScreen(repo: Repo, nav: Nav, view: String, snackbar: SnackbarHostState)
     var deleting by remember { mutableStateOf<Note?>(null) }
     var newFolder by remember { mutableStateOf<String?>(null) }
     var renamingFolder by remember { mutableStateOf<Folder?>(null) }
+    var movingFolder by remember { mutableStateOf<Folder?>(null) }
     var deletingFolder by remember { mutableStateOf<Folder?>(null) }
 
     val dogears = remember(me) { repo.dogears() }
+    val tag = if (isTagView(view)) view.removePrefix("tag:") else null
     val folder = folders[view]
-    val title = when (view) {
-        "all" -> "All notes"
-        "dogears" -> "Dog-ears"
-        else -> folder?.let { if (it.parentId == null) "Top level" else it.name } ?: "Notes"
+    val isRoot = folder != null && folder.parentId == null
+    val title = when {
+        view == "all" -> "All notes"
+        view == "dogears" -> "Dog-ears"
+        tag != null -> "#$tag"
+        folder != null -> repo.folderLabel(folder)
+        else -> "Notes"
     }
     val list = remember(notes, view, sort, dogears) {
-        val base = when (view) {
-            "all" -> notes.values.toList()
-            "dogears" -> dogears.mapNotNull { notes[it] }
+        val base = when {
+            view == "all" -> notes.values.toList()
+            view == "dogears" -> dogears.mapNotNull { notes[it] }
+            tag != null -> notes.values.filter { tag in it.tags }
             else -> notes.values.filter { it.folderId == view }
         }
         if (view == "dogears") base
@@ -129,24 +148,28 @@ fun NotesScreen(repo: Repo, nav: Nav, view: String, snackbar: SnackbarHostState)
         }
     }
     val subFolders = if (folder != null) repo.children(folder.id) else emptyList()
-    val writable = when (view) {
-        "all", "dogears" -> true
+    val writable = when {
+        view == "all" || view == "dogears" || tag != null -> true
         else -> repo.canWrite(view)
+    }
+    val subtitle = remember(folder, sharesOut, me) {
+        when {
+            folder == null -> null
+            folder.spaceId != me?.id -> repo.ownerName(folder.spaceId)?.let { "Shared by $it" + if (folder.access == "read") ", to read" else "" }
+            else -> repo.sharedWith(folder).takeIf { it.isNotEmpty() }?.let { names -> "Shared with " + names.joinToString(", ") }
+        }
     }
 
     ModalNavigationDrawer(
         drawerState = drawer,
         drawerContent = {
-            Drawer(repo, view, dogears.size, onPick = {
+            Drawer(repo, view, dogears.count { it in notes }, onPick = {
                 scope.launch { drawer.close() }
-                repo.prefs.lastFolder = it
+                if (!isTagView(it)) repo.prefs.lastFolder = it
                 nav.home(it)
-            }, onNewFolder = { newFolder = repo.myRoot()?.id }, onTrash = {
+            }, onNewFolder = { newFolder = repo.myRoot()?.id }, onScreen = { s ->
                 scope.launch { drawer.close() }
-                nav.push(Screen.Trash)
-            }, onSettings = {
-                scope.launch { drawer.close() }
-                nav.push(Screen.Settings)
+                nav.push(s)
             })
         },
     ) {
@@ -160,7 +183,7 @@ fun NotesScreen(repo: Repo, nav: Nav, view: String, snackbar: SnackbarHostState)
                     title = {
                         Column {
                             Text(title, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                            folder?.let { f -> repo.ownerName(f.spaceId)?.let { Text("Shared by $it", style = MaterialTheme.typography.bodySmall, color = p.pencil) } }
+                            subtitle?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = p.pencil, maxLines = 1, overflow = TextOverflow.Ellipsis) }
                         }
                     },
                     navigationIcon = { IconButton(onClick = { scope.launch { drawer.open() } }) { Icon(Icons.Outlined.Menu, "Notebooks") } },
@@ -171,15 +194,21 @@ fun NotesScreen(repo: Repo, nav: Nav, view: String, snackbar: SnackbarHostState)
                             IconButton(onClick = { menu = true }) { Icon(Icons.Outlined.MoreVert, "More") }
                             DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
                                 if (view != "dogears") DropdownMenuItem(text = { Text("Sort") }, leadingIcon = { Icon(Icons.AutoMirrored.Outlined.Sort, null) }, onClick = { menu = false; sortMenu = true })
-                                if (folder != null && writable) DropdownMenuItem(text = { Text("New notebook in here") }, leadingIcon = { Icon(Icons.Outlined.Add, null) }, onClick = { menu = false; newFolder = folder.id })
-                                if (folder != null && folder.parentId != null && folder.access == "owner") {
+                                if (folder != null && writable) DropdownMenuItem(text = { Text(if (isRoot) "New notebook" else "New notebook inside") }, leadingIcon = { Icon(Icons.Outlined.CreateNewFolder, null) }, onClick = { menu = false; newFolder = folder.id })
+                                if (folder != null && !isRoot && writable) {
                                     DropdownMenuItem(text = { Text("Rename notebook") }, leadingIcon = { Icon(Icons.Outlined.DriveFileRenameOutline, null) }, onClick = { menu = false; renamingFolder = folder })
-                                    DropdownMenuItem(text = { Text("Delete notebook") }, leadingIcon = { Icon(Icons.Outlined.Delete, null) }, onClick = { menu = false; deletingFolder = folder })
+                                }
+                                if (folder != null && folder.access == "owner") {
+                                    DropdownMenuItem(text = { Text("Share…") }, leadingIcon = { Icon(Icons.Outlined.PersonAdd, null) }, onClick = { menu = false; nav.push(Screen.Share(folder.id)) })
+                                }
+                                if (folder != null && !isRoot && writable) {
+                                    DropdownMenuItem(text = { Text("Move to…") }, leadingIcon = { Icon(Icons.AutoMirrored.Outlined.DriveFileMove, null) }, onClick = { menu = false; movingFolder = folder })
+                                    DropdownMenuItem(text = { Text("Move to trash", color = p.danger) }, leadingIcon = { Icon(Icons.Outlined.Delete, null, tint = p.danger) }, onClick = { menu = false; deletingFolder = folder })
                                 }
                                 DropdownMenuItem(text = { Text("Settings") }, leadingIcon = { Icon(Icons.Outlined.Settings, null) }, onClick = { menu = false; nav.push(Screen.Settings) })
                             }
                             DropdownMenu(expanded = sortMenu, onDismissRequest = { sortMenu = false }) {
-                                for ((key, label) in listOf("updated" to "Last changed", "created" to "Newest first", "title" to "Title")) {
+                                for ((key, label) in listOf("updated" to "Last edited", "created" to "Date created", "title" to "Title")) {
                                     DropdownMenuItem(text = { Text(label, fontWeight = if (sort == key) FontWeight.Bold else FontWeight.Normal) }, onClick = { repo.prefs.setSort(key); sortMenu = false })
                                 }
                             }
@@ -193,7 +222,7 @@ fun NotesScreen(repo: Repo, nav: Nav, view: String, snackbar: SnackbarHostState)
                 if (writable) {
                     ExtendedFloatingActionButton(
                         onClick = {
-                            val target = if (view == "all" || view == "dogears") repo.prefs.lastFolder?.takeIf { repo.canWrite(it) } ?: repo.myRoot()?.id else view
+                            val target = if (folder == null) repo.prefs.lastFolder?.takeIf { repo.canWrite(it) } ?: repo.myRoot()?.id else view
                             runCatching { repo.createNote(target) }.onSuccess { nav.push(Screen.Note(it, focus = true)) }
                         },
                         containerColor = p.fold,
@@ -236,9 +265,10 @@ fun NotesScreen(repo: Repo, nav: Nav, view: String, snackbar: SnackbarHostState)
                     }
                     if (list.isEmpty()) {
                         item(key = "empty") {
-                            when (view) {
-                                "dogears" -> EmptyState("No dog-ears yet", "Fold the corner of a note you want to find again: tap the bookmark at the top of the note.")
-                                "all" -> EmptyState("No notes yet", "Tap New note to write your first one. Everything you write is saved on this phone and synced to your server.")
+                            when {
+                                view == "dogears" -> EmptyState("No dog-ears yet", "Fold the corner of a note you want to find again: tap the bookmark at the top of the note.")
+                                view == "all" -> EmptyState("No notes yet", "Tap New note to write your first one. Everything you write is saved on this phone and synced to your server.")
+                                tag != null -> EmptyState("No notes have this tag", "Tags are words with a # in front, like #$tag, anywhere in a note.")
                                 else -> EmptyState("Nothing in here yet", if (writable) "Tap New note to add one to this notebook." else "This notebook is shared with you to read; there's nothing in it yet.")
                             }
                         }
@@ -246,7 +276,7 @@ fun NotesScreen(repo: Repo, nav: Nav, view: String, snackbar: SnackbarHostState)
                     items(list, key = { it.id }) { n ->
                         NoteRow(
                             n,
-                            folderName = if (view == "all" || view == "dogears") folders[n.folderId]?.let { if (it.parentId == null) null else it.name } else null,
+                            folderName = if (folder == null) folders[n.folderId]?.let { if (it.parentId == null) null else it.name } else null,
                             dogeared = n.id in dogears,
                             onOpen = { nav.push(Screen.Note(n.id)) },
                             onMenu = { sheetFor = n },
@@ -269,15 +299,27 @@ fun NotesScreen(repo: Repo, nav: Nav, view: String, snackbar: SnackbarHostState)
             if (n.writable) {
                 SheetAction(Icons.Outlined.DriveFileRenameOutline, "Rename") { renaming = n; sheetFor = null }
                 SheetAction(Icons.AutoMirrored.Outlined.DriveFileMove, "Move to another notebook") { moving = n; sheetFor = null }
-                SheetAction(Icons.Outlined.Delete, "Delete", danger = true) { deleting = n; sheetFor = null }
             }
+            if (!n.local) SheetAction(Icons.Outlined.History, "Version history") { sheetFor = null; nav.push(Screen.History(n.id)) }
+            SheetAction(Icons.Outlined.ContentCopy, "Copy link") {
+                sheetFor = null
+                copyText(context, "DogEar note", repo.noteLink(n.id))
+                scope.launch { snackbar.showSnackbar("Link copied. It works for anyone who can see this note.") }
+            }
+            if (n.writable) SheetAction(Icons.Outlined.Delete, "Move to trash", danger = true) { deleting = n; sheetFor = null }
             Spacer(Modifier.height(24.dp).navigationBarsPadding())
         }
     }
     renaming?.let { n -> NameDialog("Rename note", n.title, "Rename", { renaming = null }) { repo.renameNote(n.id, it); renaming = null } }
-    moving?.let { n -> FolderPicker(repo, "Move to", n.folderId, { moving = null }) { f -> repo.moveNote(n.id, f.id); moving = null } }
+    moving?.let { n ->
+        FolderPicker(repo, "Move to", disabled = { it.id == n.folderId }, onDismiss = { moving = null }) { f ->
+            repo.moveNote(n.id, f.id)
+            moving = null
+            scope.launch { snackbar.showSnackbar("Moved to ${repo.folderLabel(f)}") }
+        }
+    }
     deleting?.let { n ->
-        ConfirmDialog("Delete “${n.title}”?", "It goes to the trash, where you can get it back for ${repo.trashDays} days.", "Delete", danger = true, onDismiss = { deleting = null }) {
+        ConfirmDialog("Move “${n.title}” to the trash?", "You can get it back from the trash for ${repo.trashDays} days.", "Move to trash", danger = true, onDismiss = { deleting = null }) {
             repo.trashNote(n.id)
             deleting = null
             scope.launch { snackbar.showSnackbar("Moved to the trash") }
@@ -291,8 +333,27 @@ fun NotesScreen(repo: Repo, nav: Nav, view: String, snackbar: SnackbarHostState)
         }
     }
     renamingFolder?.let { f -> NameDialog("Rename notebook", f.name, "Rename", { renamingFolder = null }) { repo.renameFolder(f.id, it); renamingFolder = null } }
+    movingFolder?.let { f ->
+        FolderPicker(
+            repo,
+            "Move “${f.name}” to",
+            disabled = { t -> t.spaceId != f.spaceId || t.id == f.parentId || t.id == f.id || t.path.startsWith("${f.path}/") },
+            onDismiss = { movingFolder = null },
+        ) { t ->
+            repo.moveFolder(f.id, t.id)
+            movingFolder = null
+            scope.launch { snackbar.showSnackbar("Moved to ${repo.folderLabel(t)}") }
+        }
+    }
     deletingFolder?.let { f ->
-        ConfirmDialog("Delete “${f.name}”?", "The notebook and everything in it go to the trash, where you can get them back for ${repo.trashDays} days.", "Delete", danger = true, onDismiss = { deletingFolder = null }) {
+        val count = notes.values.count { n -> n.folderId == f.id || folders[n.folderId]?.let { it.spaceId == f.spaceId && it.path.startsWith("${f.path}/") } == true }
+        ConfirmDialog(
+            "Move “${f.name}” to the trash?",
+            "The notebook" + (if (count > 0) " and the $count note${if (count == 1) "" else "s"} in it" else "") + " can be restored from the trash for ${repo.trashDays} days.",
+            "Move to trash",
+            danger = true,
+            onDismiss = { deletingFolder = null },
+        ) {
             repo.trashFolder(f.id)
             deletingFolder = null
             nav.home("all")
@@ -301,7 +362,7 @@ fun NotesScreen(repo: Repo, nav: Nav, view: String, snackbar: SnackbarHostState)
 }
 
 @Composable
-private fun SheetAction(icon: ImageVector, label: String, danger: Boolean = false, onClick: () -> Unit) {
+fun SheetAction(icon: ImageVector, label: String, danger: Boolean = false, onClick: () -> Unit) {
     val p = LocalPaper.current
     Row(Modifier.fillMaxWidth().clickableRow(onClick).padding(horizontal = 24.dp, vertical = 15.dp), verticalAlignment = Alignment.CenterVertically) {
         Icon(icon, null, tint = if (danger) p.danger else p.pencil)
@@ -328,7 +389,7 @@ fun SyncBadge(reachable: Boolean, pending: Int, syncing: Boolean) {
 @Composable
 fun NoteRow(n: Note, folderName: String?, dogeared: Boolean, onOpen: () -> Unit, onMenu: () -> Unit) {
     val p = LocalPaper.current
-    Box(Modifier.fillMaxWidth().combinedClickable(onClick = onOpen, onLongClick = onMenu)) {
+    Box(Modifier.fillMaxWidth().combinedClickable(onClick = onOpen, onLongClick = onMenu, onLongClickLabel = "Note options")) {
         Column(Modifier.fillMaxWidth().padding(start = 20.dp, end = 28.dp, top = 14.dp, bottom = 14.dp)) {
             Text(n.title, style = MaterialTheme.typography.titleMedium, color = p.ink, maxLines = 1, overflow = TextOverflow.Ellipsis)
             if (n.excerpt.isNotBlank()) {
@@ -351,14 +412,20 @@ fun NoteRow(n: Note, folderName: String?, dogeared: Boolean, onOpen: () -> Unit,
 }
 
 @Composable
-private fun Drawer(repo: Repo, view: String, dogearCount: Int, onPick: (String) -> Unit, onNewFolder: () -> Unit, onTrash: () -> Unit, onSettings: () -> Unit) {
+private fun Drawer(repo: Repo, view: String, dogearCount: Int, onPick: (String) -> Unit, onNewFolder: () -> Unit, onScreen: (Screen) -> Unit) {
     val p = LocalPaper.current
     val me by repo.me.collectAsState()
     val folders by repo.folders.collectAsState()
     val notes by repo.notes.collectAsState()
+    val sharesIn by repo.sharesIn.collectAsState()
+    val people by repo.people.collectAsState()
     val sync by repo.sync.collectAsState()
     val open = remember { mutableStateMapOf<String, Boolean>() }
+    var allTags by remember { mutableStateOf(false) }
     val counts = remember(notes) { notes.values.groupingBy { it.folderId }.eachCount() }
+    val tags = remember(notes) { repo.tagCounts() }
+    val root = repo.myRoot()
+    val shared = remember(folders, sharesIn, me) { repo.sharedRoots() }
     ModalDrawerSheet(drawerContainerColor = p.leaf, modifier = Modifier.width(320.dp)) {
         LazyColumn(Modifier.weight(1f).statusBarsPadding()) {
             item {
@@ -373,38 +440,52 @@ private fun Drawer(repo: Repo, view: String, dogearCount: Int, onPick: (String) 
             }
             item { DrawerRow(Icons.AutoMirrored.Outlined.Notes, "All notes", notes.size.toString(), view == "all") { onPick("all") } }
             item { DrawerRow(Icons.Outlined.Bookmarks, "Dog-ears", if (dogearCount > 0) dogearCount.toString() else "", view == "dogears") { onPick("dogears") } }
-            item {
-                Row(Modifier.fillMaxWidth().padding(start = 28.dp, end = 12.dp, top = 18.dp, bottom = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Text("Notebooks", style = MaterialTheme.typography.labelMedium, color = p.pencil, modifier = Modifier.weight(1f))
-                    IconButton(onClick = onNewFolder) { Icon(Icons.Outlined.Add, "New notebook", tint = p.pencil) }
-                }
+            if (root != null && (counts[root.id] ?: 0) > 0) {
+                item { DrawerRow(Icons.Outlined.Inbox, "Unfiled", (counts[root.id] ?: 0).toString(), view == root.id) { onPick(root.id) } }
             }
-            repo.myRoot()?.let { root ->
-                val c = counts[root.id] ?: 0
-                if (c > 0) item { DrawerRow(Icons.Outlined.Book, "Top level", c.toString(), view == root.id) { onPick(root.id) } }
-            }
+            item { DrawerSection("Notebooks") { IconButton(onClick = onNewFolder) { Icon(Icons.Outlined.Add, "New notebook", tint = p.pencil) } } }
+
             fun rows(list: List<Folder>, depth: Int): List<Pair<Folder, Int>> = list.flatMap { f ->
                 listOf(f to depth) + if (open[f.id] == true) rows(repo.children(f.id), depth + 1) else emptyList()
             }
-            val tree = rows(repo.topFolders(), 0)
-            items(tree, key = { it.first.id }) { (f, depth) ->
-                val kids = folders.values.any { it.parentId == f.id }
-                val shared = f.spaceId != me?.id
-                DrawerRow(
-                    if (shared) Icons.Outlined.People else Icons.Outlined.Book,
-                    f.name,
-                    (counts[f.id] ?: 0).takeIf { it > 0 }?.toString() ?: "",
-                    view == f.id,
-                    indent = depth,
-                    expand = if (kids) (open[f.id] == true) else null,
-                    onExpand = { open[f.id] = !(open[f.id] ?: false) },
-                    sub = if (shared && depth == 0) repo.ownerName(f.spaceId) else null,
-                ) { onPick(f.id) }
+            val mine = if (root != null) rows(repo.children(root.id), 0) else emptyList()
+            if (root != null && mine.isEmpty()) {
+                item { DrawerRow(Icons.Outlined.CreateNewFolder, "Make your first notebook", "", false, onClick = onNewFolder) }
+            }
+            items(mine, key = { it.first.id }) { (f, depth) ->
+                FolderDrawerRow(repo, f, depth, view, counts, open, folders) { onPick(f.id) }
+            }
+            if (shared.isNotEmpty()) {
+                item { DrawerSection("Shared with you") }
+                for ((ownerId, roots) in shared) {
+                    val owner = people[ownerId]
+                    if (owner != null) {
+                        item(key = "owner-$ownerId") {
+                            Row(Modifier.padding(start = 28.dp, end = 12.dp, top = 6.dp, bottom = 2.dp), verticalAlignment = Alignment.CenterVertically) {
+                                PersonDot(owner.displayName, owner.color, 20.dp)
+                                Spacer(Modifier.width(10.dp))
+                                Text(owner.displayName, style = MaterialTheme.typography.bodySmall, color = p.pencil, maxLines = 1)
+                            }
+                        }
+                    }
+                    items(rows(roots, 0), key = { it.first.id }) { (f, depth) ->
+                        FolderDrawerRow(repo, f, depth, view, counts, open, folders) { onPick(f.id) }
+                    }
+                }
+            }
+            if (tags.isNotEmpty()) {
+                item { DrawerSection("Tags") }
+                items((if (allTags) tags else tags.take(8)), key = { "tag-" + it.first }) { (t, c) ->
+                    DrawerRow(Icons.Outlined.Tag, t, c.toString(), view == "tag:$t") { onPick("tag:$t") }
+                }
+                if (tags.size > 8) item { DrawerRow(Icons.Outlined.Tag, if (allTags) "Fewer tags" else "All ${tags.size} tags", "", false, quiet = true) { allTags = !allTags } }
             }
             item { Spacer(Modifier.height(12.dp)) }
             item { HorizontalDivider(color = p.rule, modifier = Modifier.padding(horizontal = 24.dp)) }
-            item { DrawerRow(Icons.Outlined.Delete, "Trash", "", false, onClick = onTrash) }
-            item { DrawerRow(Icons.Outlined.Settings, "Settings", "", false, onClick = onSettings) }
+            item { DrawerRow(Icons.Outlined.Delete, "Trash", "", false) { onScreen(Screen.Trash) } }
+            item { DrawerRow(Icons.Outlined.Settings, "Settings", "", false) { onScreen(Screen.Settings) } }
+            if (me?.role == "admin") item { DrawerRow(Icons.Outlined.AdminPanelSettings, "People and security", "", false) { onScreen(Screen.Admin) } }
+            item { Spacer(Modifier.height(8.dp)) }
         }
         Row(Modifier.fillMaxWidth().background(p.leaf).navigationBarsPadding().padding(horizontal = 28.dp, vertical = 14.dp), verticalAlignment = Alignment.CenterVertically) {
             Text(
@@ -422,6 +503,40 @@ private fun Drawer(repo: Repo, view: String, dogearCount: Int, onPick: (String) 
 }
 
 @Composable
+private fun DrawerSection(label: String, action: (@Composable () -> Unit)? = null) {
+    val p = LocalPaper.current
+    Row(Modifier.fillMaxWidth().padding(start = 28.dp, end = 12.dp, top = 18.dp, bottom = 4.dp).height(36.dp), verticalAlignment = Alignment.CenterVertically) {
+        Text(label, style = MaterialTheme.typography.labelMedium, color = p.pencil, modifier = Modifier.weight(1f))
+        action?.invoke()
+    }
+}
+
+@Composable
+private fun FolderDrawerRow(
+    repo: Repo,
+    f: Folder,
+    depth: Int,
+    view: String,
+    counts: Map<String, Int>,
+    open: MutableMap<String, Boolean>,
+    folders: Map<String, Folder>,
+    onClick: () -> Unit,
+) {
+    val kids = folders.values.any { it.parentId == f.id }
+    val shared = f.spaceId != repo.me.value?.id
+    DrawerRow(
+        if (shared) Icons.Outlined.People else Icons.Outlined.Book,
+        repo.folderLabel(f),
+        (counts[f.id] ?: 0).takeIf { it > 0 }?.toString() ?: "",
+        view == f.id,
+        indent = depth,
+        expand = if (kids) (open[f.id] == true) else null,
+        onExpand = { open[f.id] = !(open[f.id] ?: false) },
+        onClick = onClick,
+    )
+}
+
+@Composable
 private fun DrawerRow(
     icon: ImageVector,
     label: String,
@@ -431,6 +546,7 @@ private fun DrawerRow(
     expand: Boolean? = null,
     onExpand: () -> Unit = {},
     sub: String? = null,
+    quiet: Boolean = false,
     onClick: () -> Unit,
 ) {
     val p = LocalPaper.current
@@ -438,7 +554,7 @@ private fun DrawerRow(
         icon = { Icon(icon, null, modifier = Modifier.size(22.dp)) },
         label = {
             Column {
-                Text(label, maxLines = 1, overflow = TextOverflow.Ellipsis, fontWeight = if (selected) FontWeight.Bold else FontWeight.Normal)
+                Text(label, maxLines = 1, overflow = TextOverflow.Ellipsis, fontWeight = if (selected) FontWeight.Bold else FontWeight.Normal, color = if (quiet) p.pencil else androidx.compose.ui.graphics.Color.Unspecified)
                 sub?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = p.faint, maxLines = 1) }
             }
         },
@@ -446,7 +562,7 @@ private fun DrawerRow(
             Row(verticalAlignment = Alignment.CenterVertically) {
                 if (badge.isNotEmpty()) Text(badge, style = MaterialTheme.typography.labelSmall, color = p.faint)
                 if (expand != null) {
-                    IconButton(onClick = onExpand, modifier = Modifier.size(36.dp)) { Icon(if (expand) Icons.Outlined.ExpandLess else Icons.Outlined.ExpandMore, if (expand) "Collapse" else "Expand", tint = p.pencil) }
+                    IconButton(onClick = onExpand, modifier = Modifier.size(36.dp)) { Icon(if (expand) Icons.Outlined.ExpandLess else Icons.Outlined.ExpandMore, if (expand) "Collapse $label" else "Expand $label", tint = p.pencil) }
                 }
             }
         },

@@ -55,7 +55,13 @@ sealed interface EditorEvent {
     data class OpenLink(val href: String) : EditorEvent
     data class OpenWiki(val target: String) : EditorEvent
     data class OpenTag(val tag: String) : EditorEvent
+    data class OpenNote(val id: String) : EditorEvent
     data object RequestImage : EditorEvent
+    data object RequestFile : EditorEvent
+    /** A file pasted or dropped into the note, for the app to upload (base64). */
+    data class Upload(val rid: Int, val name: String, val mime: String, val data: String) : EditorEvent
+    /** Something to tell the person (a snackbar). */
+    data class Message(val text: String) : EditorEvent
     data class Focus(val focused: Boolean) : EditorEvent
     data object SignedOut : EditorEvent
 }
@@ -192,7 +198,12 @@ class EditorBridge(context: Context, private val api: Api, private val onEvent: 
             "openLink" -> onEvent(EditorEvent.OpenLink(s("href")))
             "openWiki" -> onEvent(EditorEvent.OpenWiki(s("target")))
             "openTag" -> onEvent(EditorEvent.OpenTag(s("tag")))
+            "openNote" -> onEvent(EditorEvent.OpenNote(s("id")))
             "requestImage" -> onEvent(EditorEvent.RequestImage)
+            "requestFile" -> onEvent(EditorEvent.RequestFile)
+            "upload" -> onEvent(EditorEvent.Upload(m["rid"]?.jsonPrimitive?.intOrNull ?: return, s("name"), s("mime"), s("data")))
+            "message" -> onEvent(EditorEvent.Message(s("text")))
+            "toolbar" -> Unit
             "focus" -> onEvent(EditorEvent.Focus(m["focused"]?.jsonPrimitive?.contentOrNull == "true"))
             "signedOut" -> onEvent(EditorEvent.SignedOut)
             "log" -> Log.w(TAG, "page ${s("level")}: ${s("message")}")

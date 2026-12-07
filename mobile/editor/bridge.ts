@@ -1,26 +1,32 @@
 /**
- * Talking to the Android app. The page runs in a WebView; the app owns the network, the
- * session and storage. Messages to the app are JSON strings through `DogEarNative.post`;
- * the app calls back into `window.DogEar`.
+ * Talking to the app around the page: the Android app (a WebView) or the iPhone, iPad and Mac
+ * apps (a WKWebView). The page runs inside the app; the app owns the network, the session and
+ * storage. Messages to the app are JSON strings; the app calls back into `window.DogEar`.
+ *
+ * Android: newer WebViews inject `DogEarNative` with postMessage (replies arrive as message
+ * events, only for this page's origin); older ones expose post() and call DogEarReceive.
+ * Apple: messages go to `webkit.messageHandlers.dogear`; the app calls DogEarReceive.
  */
 
-/**
- * The app's side. Newer WebViews inject an object with postMessage (and deliver replies as
- * message events, only to this page's origin); older ones expose post() and call DogEarReceive.
- */
 interface NativeHost {
   postMessage?(json: string): void;
   post?(json: string): void;
   onmessage?: ((e: MessageEvent<string>) => void) | null;
-  addEventListener?(type: 'message', fn: (e: MessageEvent<string>) => void): void;
+}
+
+interface AppleHost {
+  postMessage(json: string): void;
 }
 
 declare global {
   interface Window {
     DogEarNative?: NativeHost;
     DogEarReceive?: (json: string) => void;
+    webkit?: { messageHandlers?: { dogear?: AppleHost } };
   }
 }
+
+const apple = () => (typeof window !== 'undefined' ? window.webkit?.messageHandlers?.dogear : undefined);
 
 /** Messages from the app: { fn, args } calls on the page's API. */
 export function onNative(handler: (fn: string, args: unknown[]) => void): void {
@@ -37,6 +43,23 @@ export function onNative(handler: (fn: string, args: unknown[]) => void): void {
   if (host && typeof host.postMessage === 'function') host.onmessage = (e) => dispatch(e.data);
 }
 
+export interface ToolbarSnapshot {
+  bold: boolean;
+  italic: boolean;
+  strike: boolean;
+  highlight: boolean;
+  code: boolean;
+  link: boolean;
+  block: string;
+  list: string | null;
+  quote: boolean;
+  table: boolean;
+  canIndent: boolean;
+  canOutdent: boolean;
+  canUndo: boolean;
+  canRedo: boolean;
+}
+
 export type Outgoing =
   | { type: 'ready' }
   | { type: 'state'; id: string; state: string; text: string; dirty: boolean }
@@ -45,8 +68,13 @@ export type Outgoing =
   | { type: 'openLink'; href: string }
   | { type: 'openWiki'; target: string }
   | { type: 'openTag'; tag: string }
+  | { type: 'openNote'; id: string }
   | { type: 'requestImage' }
+  | { type: 'requestFile' }
+  | { type: 'upload'; rid: number; name: string; mime: string; data: string }
+  | { type: 'message'; text: string }
   | { type: 'focus'; focused: boolean }
+  | { type: 'toolbar'; state: ToolbarSnapshot | null }
   | { type: 'signedOut' }
   | { type: 'ws:open'; sid: number; url: string }
   | { type: 'ws:send'; sid: number; data: string }
@@ -60,13 +88,19 @@ export function setDevSink(fn: (msg: Outgoing) => void): void {
   devSink = fn;
 }
 
-export const hasNative = () => typeof window !== 'undefined' && !!window.DogEarNative;
+export const hasNative = () => typeof window !== 'undefined' && (!!window.DogEarNative || !!apple());
 
 export function post(msg: Outgoing): void {
+  const json = JSON.stringify(msg);
+  const a = apple();
+  if (a) {
+    a.postMessage(json);
+    return;
+  }
   const host = window.DogEarNative;
   if (!host) devSink?.(msg);
-  else if (typeof host.postMessage === 'function') host.postMessage(JSON.stringify(msg));
-  else host.post?.(JSON.stringify(msg));
+  else if (typeof host.postMessage === 'function') host.postMessage(json);
+  else host.post?.(json);
 }
 
 // ---------------------------------------------------------------- base64
@@ -162,4 +196,46 @@ export class NativeSocket extends EventTarget {
   static closeAll(): void {
     for (const [sid] of sockets) NativeSocket.event(sid, 'close', undefined, 1001, 'gone');
   }
+}
+
+// ---------------------------------------------------------------- files the app uploads for the page
+
+const uploads = new Map<number, (r: { url: string; name: string; mime: string } | null) => void>();
+let nextRid = 1;
+
+function readAsBase64(file: Blob): Promise<string> {
+  return new Promise((resolve, reject) => {
+    const r = new FileReader();
+    r.onload = () => {
+      const s = String(r.result ?? '');
+      resolve(s.slice(s.indexOf(',') + 1));
+    };
+    r.onerror = () => reject(r.error);
+    r.readAsDataURL(file);
+  });
+}
+
+/** Too big to hand over in one message; the app's own picker takes larger files. */
+export const MAX_PAGE_UPLOAD = 40 * 1024 * 1024;
+
+/** A pasted or dropped file: the app uploads it with the session and answers with where it went. */
+export async function uploadThroughApp(file: File): Promise<{ url: string; name: string; mime: string } | null> {
+  if (file.size > MAX_PAGE_UPLOAD) {
+    post({ type: 'message', text: `“${file.name}” is too large to drop in. Use Add a file instead.` });
+    return null;
+  }
+  const rid = nextRid++;
+  const data = await readAsBase64(file);
+  const name = file.name && file.name !== 'image.png' ? file.name : `pasted-${new Date().toISOString().slice(0, 19).replace(/[:T]/g, '-')}.${(file.type.split('/')[1] || 'png').replace('jpeg', 'jpg')}`;
+  return new Promise((resolve) => {
+    uploads.set(rid, resolve);
+    post({ type: 'upload', rid, name, mime: file.type || 'application/octet-stream', data });
+  });
+}
+
+/** Called by the app when an upload finished (null: it failed, and the app said why). */
+export function uploaded(rid: number, result: { url: string; name: string; mime: string } | null): void {
+  const done = uploads.get(rid);
+  uploads.delete(rid);
+  done?.(result);
 }

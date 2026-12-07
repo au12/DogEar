@@ -24,6 +24,7 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Book
 import androidx.compose.material.icons.outlined.ChevronRight
+import androidx.compose.material.icons.outlined.Inbox
 import androidx.compose.material.icons.outlined.People
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Icon
@@ -63,6 +64,16 @@ fun relTime(ms: Long): String {
     if (diff < 60_000) return "Just now"
     return DateUtils.getRelativeTimeSpanString(ms, System.currentTimeMillis(), DateUtils.MINUTE_IN_MILLIS, DateUtils.FORMAT_ABBREV_RELATIVE).toString()
 }
+
+fun formatBytes(n: Long): String = when {
+    n < 1024 -> "$n bytes"
+    n < 1024 * 1024 -> "%.0f KB".format(n / 1024.0)
+    n < 1024L * 1024 * 1024 -> "%.1f MB".format(n / (1024.0 * 1024))
+    else -> "%.2f GB".format(n / (1024.0 * 1024 * 1024))
+}
+
+/** A day and time, for things like when a version was kept. */
+fun fullTime(ms: Long): String = if (ms <= 0) "" else java.text.DateFormat.getDateTimeInstance(java.text.DateFormat.MEDIUM, java.text.DateFormat.SHORT).format(java.util.Date(ms))
 
 fun parseColor(hex: String, fallback: Color = Color(0xFFC2410C)): Color = runCatching {
     Color(android.graphics.Color.parseColor(hex))
@@ -169,17 +180,23 @@ fun ConfirmDialog(title: String, body: String, confirm: String, danger: Boolean 
     )
 }
 
-/** Picks a notebook (moving a note). */
+/** Copies text, for pasting elsewhere. */
+fun copyText(context: android.content.Context, label: String, text: String) {
+    val cm = context.getSystemService(android.content.Context.CLIPBOARD_SERVICE) as android.content.ClipboardManager
+    cm.setPrimaryClip(android.content.ClipData.newPlainText(label, text))
+}
+
+/** Picks a notebook (moving a note or a notebook): yours, then ones shared with you to edit. */
 @Composable
-fun FolderPicker(repo: Repo, title: String, exclude: String?, onDismiss: () -> Unit, onPick: (Folder) -> Unit) {
+fun FolderPicker(repo: Repo, title: String, disabled: (Folder) -> Boolean, onDismiss: () -> Unit, onPick: (Folder) -> Unit) {
     val rows = remember {
         val out = mutableListOf<Pair<Folder, Int>>()
         fun walk(f: Folder, depth: Int) {
             out += f to depth
             for (c in repo.children(f.id)) walk(c, depth + 1)
         }
-        repo.myRoot()?.let { out += it to 0 }
-        for (f in repo.topFolders()) walk(f, 1)
+        repo.myRoot()?.let { walk(it, 0) }
+        for ((_, roots) in repo.sharedRoots()) for (r in roots) if (r.access != "read") walk(r, 0)
         out.filter { (f, _) -> repo.canWrite(f.id) }
     }
     val p = LocalPaper.current
@@ -189,20 +206,29 @@ fun FolderPicker(repo: Repo, title: String, exclude: String?, onDismiss: () -> U
         text = {
             LazyColumn(Modifier.heightIn(max = 420.dp)) {
                 items(rows, key = { it.first.id }) { (f, depth) ->
-                    val disabled = f.id == exclude
+                    val off = disabled(f)
                     Row(
                         Modifier
                             .fillMaxWidth()
                             .clip(RoundedCornerShape(8.dp))
-                            .then(if (disabled) Modifier else Modifier.clickableRow { onPick(f) })
+                            .then(if (off) Modifier else Modifier.clickableRow { onPick(f) })
                             .padding(start = (depth * 16).dp, top = 12.dp, bottom = 12.dp, end = 8.dp),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
-                        Icon(if (f.spaceId != repo.me.value?.id) Icons.Outlined.People else Icons.Outlined.Book, null, tint = if (disabled) p.faint else p.pencil, modifier = Modifier.size(20.dp))
+                        Icon(
+                            when {
+                                f.parentId == null && f.spaceId == repo.me.value?.id -> Icons.Outlined.Inbox
+                                f.spaceId != repo.me.value?.id -> Icons.Outlined.People
+                                else -> Icons.Outlined.Book
+                            },
+                            null,
+                            tint = if (off) p.faint else p.pencil,
+                            modifier = Modifier.size(20.dp),
+                        )
                         Spacer(Modifier.width(12.dp))
                         Text(
-                            if (f.parentId == null) "Top level" else f.name,
-                            color = if (disabled) p.faint else p.ink,
+                            if (f.parentId == null && f.spaceId == repo.me.value?.id) "Unfiled (top level)" else repo.folderLabel(f),
+                            color = if (off) p.faint else p.ink,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
                             style = MaterialTheme.typography.bodyLarge,

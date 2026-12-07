@@ -40,6 +40,30 @@ class Prefs(context: Context) {
         _align.value = v
     }
 
+    /** How long a note's lines can be on a wide screen: narrow (comfortable) or wide. */
+    private val _width = MutableStateFlow(sp.getString("width", "narrow") ?: "narrow")
+    val width: StateFlow<String> = _width
+    fun setWidth(v: String) {
+        sp.edit().putString("width", v).apply()
+        _width.value = v
+    }
+
+    /** Write notes as rich text (rich) or as the Markdown itself (markdown). As on the web, a choice per device. */
+    private val _editorKind = MutableStateFlow(sp.getString("editorKind", "rich") ?: "rich")
+    val editorKind: StateFlow<String> = _editorKind
+    fun setEditorKind(v: String) {
+        sp.edit().putString("editorKind", v).apply()
+        _editorKind.value = v
+    }
+
+    /** Notes open for writing (edit) or reading (read). */
+    private val _noteMode = MutableStateFlow(sp.getString("noteMode", "edit") ?: "edit")
+    val noteMode: StateFlow<String> = _noteMode
+    fun setNoteMode(v: String) {
+        sp.edit().putString("noteMode", v).apply()
+        _noteMode.value = v
+    }
+
     /** Keep every note on the phone (not just the ones opened), so all of them work offline. */
     private val _keepAll = MutableStateFlow(sp.getBoolean("keepAll", true))
     val keepAll: StateFlow<Boolean> = _keepAll

@@ -17,6 +17,7 @@ import {
   ListChecks,
   ListOrdered,
   Minus,
+  Paperclip,
   Plus,
   Quote,
   Redo2,
@@ -46,6 +47,8 @@ export interface ToolbarActions {
   setLink: (href: string, text: string) => void;
   insertWiki: (title: string) => void;
   insertFormula: () => void;
+  /** Attach any file (the apps; the web app's picture button already takes any file). */
+  pickFile?: () => void;
 }
 
 export const toolbarState = signal<ToolbarState | null>(null);
@@ -235,6 +238,7 @@ function InsertSheet({ actions, close }: { actions: ToolbarActions; close: () =>
     { label: 'Formula', icon: <Sigma size={24} />, fn: () => actions.exec('mathBlock', { tex: '' }) },
     { label: 'Link to a note', icon: <FileSymlink size={24} />, fn: () => (sheet.value = { kind: 'wiki' }) },
     { label: 'Picture', icon: <ImagePlus size={24} />, fn: actions.pickImage },
+    ...(actions.pickFile ? [{ label: 'File', icon: <Paperclip size={24} />, fn: actions.pickFile }] : []),
   ];
   return (
     <SheetFrame title="Insert" onClose={close}>

@@ -105,9 +105,17 @@ data class TrashItem(
     val originalPath: String = "",
     val trashedMs: Long = 0,
     val trashedBy: Long? = null,
+    /** user, or external (deleted outside DogEar). */
+    val origin: String = "user",
     val itemCount: Int = 1,
     val expiresMs: Long = 0,
 )
+
+@Serializable
+data class Restored(val kind: String, val id: String)
+
+@Serializable
+data class TextBody(val text: String = "")
 
 @Serializable
 data class SearchHit(val id: String, val spaceId: Long, val folderId: String, val title: String, val updatedMs: Long = 0, val snippet: String = "")
@@ -117,3 +125,78 @@ data class Attachment(val name: String = "", val path: String = "", val url: Str
 
 @Serializable
 data class ErrorBody(val error: String? = null, val code: String? = null)
+
+// ---------------------------------------------------------------- sharing, history, links
+
+/** Who a notebook is shared with: read or write. */
+@Serializable
+data class ShareEntry(val userId: Long, val permission: String)
+
+/** An earlier version of a note. */
+@Serializable
+data class Version(
+    val id: Long,
+    val createdMs: Long = 0,
+    val takenMs: Long = 0,
+    val authors: List<Long> = emptyList(),
+    /** edit, external (before a change outside DogEar) or before-restore. */
+    val reason: String = "edit",
+    val title: String = "",
+    val size: Long = 0,
+)
+
+@Serializable
+data class Backlink(val id: String, val title: String, val folderId: String = "", val excerpt: String = "")
+
+// ---------------------------------------------------------------- your account
+
+@Serializable
+data class SessionInfo(val id: String, val current: Boolean = false, val createdMs: Long = 0, val lastSeenMs: Long = 0, val ip: String? = null, val userAgent: String? = null)
+
+@Serializable
+data class TotpBegin(val secret: String, val uri: String = "", val qrSvg: String = "")
+
+@Serializable
+data class RecoveryCodes(val recoveryCodes: List<String> = emptyList(), val next: String? = null, val csrf: String? = null)
+
+@Serializable
+data class PasswordChanged(val ok: Boolean = true, val signedOutOthers: Int = 0)
+
+@Serializable
+data class InviteInfo(val kind: String, val username: String, val displayName: String = "")
+
+// ---------------------------------------------------------------- people and security (admins)
+
+@Serializable
+data class PendingLink(val kind: String, val expiresMs: Long = 0)
+
+@Serializable
+data class AdminUser(
+    val id: Long,
+    val username: String,
+    val displayName: String,
+    val role: String = "user",
+    val color: String = "#c2410c",
+    val disabled: Boolean = false,
+    val totpEnabled: Boolean = false,
+    val hasPassword: Boolean = true,
+    val createdMs: Long = 0,
+    val lastSeenMs: Long? = null,
+    val pending: PendingLink? = null,
+    val notes: Int = 0,
+)
+
+@Serializable
+data class AddedUser(val user: AdminUser, val link: String, val adoptedFolder: Boolean = false)
+
+@Serializable
+data class LinkMade(val kind: String, val link: String, val expiresMs: Long = 0)
+
+@Serializable
+data class AdminSettings(val require2fa: Boolean = false)
+
+@Serializable
+data class AuditRow(val id: Long, val tsMs: Long = 0, val userId: Long? = null, val username: String? = null, val ip: String? = null, val event: String = "", val detail: String? = null)
+
+@Serializable
+data class ScanResult(val added: Int = 0, val changed: Int = 0, val removed: Int = 0)

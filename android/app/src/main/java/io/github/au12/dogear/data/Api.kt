@@ -27,6 +27,7 @@ import okhttp3.Request
 import okhttp3.RequestBody
 import okhttp3.RequestBody.Companion.toRequestBody
 import okhttp3.Response
+import okio.source
 import java.io.File
 import java.io.IOException
 import java.util.concurrent.TimeUnit
@@ -172,6 +173,7 @@ class Api(context: Context, private val cookieStore: CookieStore) {
     suspend inline fun <reified T> get(path: String): T = call("GET", path, null, serializer())
     suspend inline fun <reified T> post(path: String, body: JsonElement? = null, timeoutMs: Long = 0): T = call("POST", path, body ?: JsonObject(emptyMap()), serializer(), timeoutMs)
     suspend inline fun <reified T> patch(path: String, body: JsonElement): T = call("PATCH", path, body, serializer())
+    suspend inline fun <reified T> put(path: String, body: JsonElement): T = call("PUT", path, body, serializer())
     suspend inline fun <reified T> delete(path: String): T = call("DELETE", path, null, serializer())
 
     // ---------------------------------------------------------------- endpoints
@@ -183,6 +185,16 @@ class Api(context: Context, private val cookieStore: CookieStore) {
 
     suspend fun mfa(code: String, recovery: Boolean): LoginResult =
         post<LoginResult>("/api/auth/mfa", buildJsonObject { put("code", code); put("recovery", recovery) }).also { csrf = it.csrf }
+
+    /** First run: the setup code from the container log makes the first (admin) account. */
+    suspend fun setup(code: String, displayName: String, username: String, password: String): LoginResult =
+        post<LoginResult>("/api/setup", buildJsonObject { put("code", code); put("displayName", displayName); put("username", username); put("password", password) }).also { csrf = it.csrf }
+
+    suspend fun inviteInfo(token: String): InviteInfo = get("/api/invite/${java.net.URLEncoder.encode(token, "UTF-8")}")
+
+    /** An invite or password-reset link: choose a password (and, for an invite, a name). */
+    suspend fun acceptInvite(token: String, password: String, displayName: String): LoginResult =
+        post<LoginResult>("/api/invite", buildJsonObject { put("token", token); put("password", password); put("displayName", displayName) }).also { csrf = it.csrf }
 
     suspend fun logout() {
         runCatching { post<JsonElement>("/api/auth/logout") }
@@ -198,12 +210,27 @@ class Api(context: Context, private val cookieStore: CookieStore) {
     @Serializable
     private data class Wrapper(val items: List<YItemIn>)
 
-    suspend fun upload(noteId: String, name: String, mime: String, bytes: ByteArray): Attachment = withContext(Dispatchers.IO) {
+    suspend fun upload(noteId: String, name: String, mime: String, bytes: ByteArray): Attachment =
+        uploadPart(noteId, name, bytes.toRequestBody((mime.ifBlank { "application/octet-stream" }).toMediaType()))
+
+    /** A file streamed from wherever it is (a big one needn't fit in memory). */
+    suspend fun uploadStream(noteId: String, name: String, mime: String, size: Long, open: () -> java.io.InputStream): Attachment =
+        uploadPart(noteId, name, object : RequestBody() {
+            override fun contentType() = mime.ifBlank { "application/octet-stream" }.toMediaType()
+            override fun contentLength() = if (size >= 0) size else -1
+            override fun writeTo(sink: okio.BufferedSink) {
+                open().use { input -> sink.writeAll(input.source()) }
+            }
+        })
+
+    private suspend fun uploadPart(noteId: String, name: String, part: RequestBody): Attachment = withContext(Dispatchers.IO) {
         val body = MultipartBody.Builder().setType(MultipartBody.FORM)
-            .addFormDataPart("file", name, bytes.toRequestBody(mime.toMediaType()))
+            .addFormDataPart("file", name, part)
             .build()
         val res = try {
-            http.newCall(request("POST", "/api/notes/$noteId/attachments", body)).await()
+            // Big files over a phone connection take a while.
+            http.newBuilder().writeTimeout(5, TimeUnit.MINUTES).readTimeout(5, TimeUnit.MINUTES).build()
+                .newCall(request("POST", "/api/notes/$noteId/attachments", body)).await()
         } catch (e: IOException) {
             throw ApiException(0, "Can't reach the server")
         }

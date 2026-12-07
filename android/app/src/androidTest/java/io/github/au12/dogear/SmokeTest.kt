@@ -5,6 +5,7 @@ import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import androidx.test.uiautomator.By
 import androidx.test.uiautomator.BySelector
+import androidx.test.uiautomator.Direction
 import androidx.test.uiautomator.UiDevice
 import androidx.test.uiautomator.UiObject2
 import androidx.test.uiautomator.Until
@@ -74,6 +75,38 @@ class SmokeTest {
             device.pressBack()
         }
         waitFor(text)
+    }
+
+    /** Opens the drawer and taps a row in it, scrolling the drawer to find it. */
+    private fun drawerItem(text: String) {
+        device.findObject(By.desc("Notebooks"))?.click()
+        waitFor("Dog-ears", 10_000)
+        val until = System.currentTimeMillis() + 30_000
+        var down = true
+        while (System.currentTimeMillis() < until) {
+            dismissSystemDialogs()
+            device.findObject(By.text(text))?.let {
+                it.click()
+                return
+            }
+            val list = device.findObject(By.scrollable(true).hasDescendant(By.text("Dog-ears"))) ?: device.findObject(By.scrollable(true).hasDescendant(By.text("Trash")))
+            if (list == null) {
+                Thread.sleep(500)
+                continue
+            }
+            if (!list.scroll(if (down) Direction.DOWN else Direction.UP, 0.7f)) down = !down
+        }
+        throw AssertionError("“$text” isn't in the drawer")
+    }
+
+    /** Scrolls the note down until [text] shows. */
+    private fun scrollNoteTo(text: String) {
+        repeat(10) {
+            dismissSystemDialogs()
+            if (device.wait(Until.hasObject(By.textContains(text)), 1_500)) return
+            device.swipe(device.displayWidth / 2, device.displayHeight * 3 / 4, device.displayWidth / 2, device.displayHeight / 4, 20)
+        }
+        waitFor(text, 5_000)
     }
 
     /** Pictures of the real app for the README (CI publishes them on the screenshots branch). */
@@ -175,5 +208,76 @@ class SmokeTest {
             if (!found) Thread.sleep(2_000)
         }
         assertTrue("The new note reached the server", found)
+
+        moreScreens()
+    }
+
+    /** The rest of what the web app does, on the phone: each screen opens and shows what it should. */
+    private fun moreScreens() {
+        // A note's menu: Markdown, reading, history.
+        find(By.textContains("Quote checklist"), "Quote checklist in the list").click()
+        waitFor("Before a quote goes out", 40_000)
+        find(By.desc("Note options"), "The note's menu").click()
+        find(By.text("Edit as Markdown"), "Edit as Markdown").click()
+        waitFor("Before a quote goes out", 20_000)
+        shot("android-markdown")
+        find(By.desc("Note options"), "The note's menu").click()
+        find(By.text("Edit as rich text"), "Edit as rich text").click()
+        waitFor("Before a quote goes out", 20_000)
+        find(By.desc("Read"), "The Read button").click()
+        waitFor("Before a quote goes out", 20_000)
+        shot("android-reading")
+        find(By.desc("Edit"), "The Edit button").click()
+        find(By.desc("Note options"), "The note's menu").click()
+        find(By.text("Version history"), "Version history").click()
+        waitFor("Version history", 20_000)
+        shot("android-history")
+        backTo("All notes")
+
+        // Notes that link here show under the note.
+        find(By.textContains("VFD sizing notes"), "VFD sizing notes in the list").click()
+        waitFor("output current", 40_000)
+        scrollNoteTo("Linked from")
+        backTo("All notes")
+
+        // Sharing a notebook.
+        drawerItem("Work")
+        waitFor("Quote checklist")
+        find(By.desc("More"), "The notebook's menu").click()
+        find(By.text("Share…"), "Share…").click()
+        waitFor("Everything in this notebook is shared", 20_000)
+        shot("android-share")
+        device.pressBack()
+        waitFor("Quote checklist")
+
+        // Tags.
+        drawerItem("work")
+        waitFor("#work")
+        device.pressBack()
+
+        // Settings, your account, sign-in and security, people and security.
+        drawerItem("Settings")
+        waitFor("Sign-in and security")
+        shot("android-settings")
+        find(By.text("Account"), "Account").click()
+        waitFor("Your colour")
+        device.pressBack()
+        find(By.text("Sign-in and security"), "Sign-in and security").click()
+        waitFor("Where you're signed in", 20_000)
+        shot("android-security")
+        device.pressBack()
+        find(By.text("People and security"), "People and security").click()
+        waitFor("Add person", 20_000)
+        shot("android-people")
+        find(By.text("Activity"), "The Activity tab").click()
+        waitFor("Signed in", 20_000)
+        device.pressBack()
+        waitFor("Sign-in and security")
+        device.pressBack()
+
+        // The trash.
+        drawerItem("Trash")
+        waitFor("Kept for", 20_000)
+        backTo("All notes")
     }
 }

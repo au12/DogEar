@@ -8,15 +8,18 @@ import { searchKeymap, highlightSelectionMatches } from '@codemirror/search';
 import { autocompletion, completionKeymap, type CompletionContext } from '@codemirror/autocomplete';
 import { yCollab, yUndoManagerKeymap } from 'y-codemirror.next';
 import * as Y from 'yjs';
-import type { LiveDoc } from '../lib/docs';
-import { TEXT } from '../lib/docs';
+import type { Awareness } from 'y-protocols/awareness';
 import { livePreview, mathBlocks, refs } from './livePreview';
 import { dogearMarkdown } from './mdext';
 import { editorTheme, highlight } from './theme';
 import { insertLink, insertMath, insertText, listIndent, toggleTask, toggleWrap, cycleHeading } from './commands';
 
+/** The shared text lives under this name in a note's Yjs document (as in lib/docs). */
+const TEXT = 'content';
+
 export interface EditorOptions {
-  doc: LiveDoc;
+  /** The note's shared document and who else is in it (a LiveDoc in the web app). */
+  doc: { doc: Y.Doc; awareness: Awareness };
   readOnly: boolean;
   nonce: string | null;
   resolveSrc: (url: string) => string | null;
@@ -24,10 +27,17 @@ export interface EditorOptions {
   titles: () => Array<{ id: string; title: string }>;
   upload: (files: File[]) => Promise<string[]>;
   onFocusChange?: (focused: boolean) => void;
+  /** Extra space kept around the cursor when scrolling to it (a phone's formatting bar). */
+  scrollMargin?: { top: number; bottom: number };
+  placeholder?: string;
+  /** After every change of text, selection or focus (the apps' formatting bar). */
+  onUpdate?: (view: EditorView) => void;
 }
 
 export interface EditorHandle {
   view: EditorView;
+  /** Undo history (shared with the Yjs binding). */
+  undoManager: Y.UndoManager;
   setReadOnly: (ro: boolean) => void;
   destroy: () => void;
 }
@@ -149,7 +159,9 @@ export function createEditor(parent: HTMLElement, opts: EditorOptions): EditorHa
       yCollab(ytext, opts.doc.awareness, { undoManager }),
       keymap.of([...yUndoManagerKeymap, ...completionKeymap, ...searchKeymap, ...defaultKeymap, indentWithTab]),
       autocompletion({ override: [wikiCompletion(opts.titles)], icons: false, activateOnTyping: true }),
-      placeholder('Start writing'),
+      placeholder(opts.placeholder ?? 'Start writing'),
+      ...(opts.onUpdate ? [EditorView.updateListener.of((u) => (u.docChanged || u.selectionSet || u.focusChanged) && opts.onUpdate?.(u.view))] : []),
+      ...(opts.scrollMargin ? [EditorView.scrollMargins.of(() => ({ top: opts.scrollMargin!.top, bottom: opts.scrollMargin!.bottom }))] : []),
       EditorView.contentAttributes.of({ spellcheck: 'true', autocorrect: 'on', autocapitalize: 'sentences', 'aria-label': 'Note text' }),
       readOnly.of(roExt(opts.readOnly)),
       handlers,
@@ -160,6 +172,7 @@ export function createEditor(parent: HTMLElement, opts: EditorOptions): EditorHa
   const view = new EditorView({ state, parent });
   return {
     view,
+    undoManager,
     setReadOnly: (ro) => view.dispatch({ effects: readOnly.reconfigure(roExt(ro)) }),
     destroy: () => {
       view.destroy();

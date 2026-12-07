@@ -79,13 +79,24 @@ class MainActivity : ComponentActivity() {
             when (stage) {
                 Stage.LOADING -> Unit
                 Stage.READY -> {
-                    BackHandler(enabled = nav.stack.size > 1) { nav.pop() }
+                    // Back goes back; from a notebook or tag picked in the drawer it goes to All notes before leaving.
+                    val top = nav.top
+                    BackHandler(enabled = nav.stack.size > 1 || (top is Screen.Notes && top.view != "all")) {
+                        if (!nav.pop()) nav.home("all")
+                    }
                     when (val s = nav.top) {
                         is Screen.Notes -> NotesScreen(repo, nav, s.view, snackbar)
                         is Screen.Note -> androidx.compose.runtime.key(s.id) { NoteScreen(repo, nav, s.id, s.focus, s.initialText, snackbar) }
                         is Screen.Search -> SearchScreen(repo, nav, s.query)
                         is Screen.Trash -> TrashScreen(repo, nav, snackbar)
-                        is Screen.Settings -> SettingsScreen(repo, nav)
+                        is Screen.TrashPreview -> androidx.compose.runtime.key(s.item.id) { TrashPreviewScreen(repo, nav, s.item, snackbar) }
+                        is Screen.Settings -> SettingsScreen(repo, nav, snackbar)
+                        is Screen.Account -> AccountScreen(repo, nav, snackbar)
+                        is Screen.Security -> SecurityScreen(repo, nav, snackbar)
+                        is Screen.Admin -> AdminScreen(repo, nav, snackbar)
+                        is Screen.History -> HistoryScreen(repo, nav, s.noteId)
+                        is Screen.VersionView -> androidx.compose.runtime.key(s.version.id) { VersionScreen(repo, nav, s.noteId, s.version, snackbar) }
+                        is Screen.Share -> ShareScreen(repo, nav, s.folderId, snackbar)
                     }
                 }
                 else -> SignInScreen(repo)

@@ -165,30 +165,100 @@ class Repo(private val context: Context, val prefs: Prefs, val db: Db, val api: 
         db.setMeta("me", json.encodeToString(User.serializer(), u))
     }
 
-    /** Signs in. Returns null when done, else what's next ("mfa", "enroll") or an error message. */
-    suspend fun signIn(serverInput: String, username: String, password: String): String? {
-        val url = Api.normalizeServer(serverInput) ?: return "That doesn't look like a web address."
+    /** Points the app at a server (forgetting another server's notes). Null: not an address. */
+    private fun useServer(serverInput: String): okhttp3.HttpUrl? {
+        val url = Api.normalizeServer(serverInput) ?: return null
         val changedServer = prefs.server != null && prefs.server != url.toString()
         api.server = url
+        if (changedServer) {
+            api.clearCookies()
+            wipeLocal()
+            prefs.server = null
+        }
+        return url
+    }
+
+    private fun reachError(e: ApiException, url: okhttp3.HttpUrl): String? = when {
+        e.status == 0 -> "Can't reach $url. Check the address and that your phone can reach it."
+        e.status == 404 && e.code == null -> "There's no DogEar server at $url."
+        else -> e.message
+    }
+
+    /** After a sign-in step: what comes next. Null when signed in. */
+    private suspend fun next(r: LoginResult): String? = when (r.next) {
+        "mfa" -> { stage.value = Stage.MFA; "mfa" }
+        "enroll" -> { stage.value = Stage.ENROLL; "enroll" }
+        else -> { finishSignIn(); null }
+    }
+
+    /** Whether the server at this address is new and needs its first account. Null: couldn't tell. */
+    suspend fun needsSetup(serverInput: String): Boolean? {
+        useServer(serverInput) ?: return null
         return try {
-            if (changedServer) {
-                api.clearCookies()
-                wipeLocal()
-            }
+            api.authState().needsSetup
+        } catch (e: ApiException) {
+            null
+        }
+    }
+
+    /** Signs in. Returns null when done, else what's next ("mfa", "enroll") or an error message. */
+    suspend fun signIn(serverInput: String, username: String, password: String): String? {
+        val url = useServer(serverInput) ?: return "That doesn't look like a web address."
+        return try {
             val r = api.login(username.trim(), password)
             prefs.server = url.toString()
             prefs.lastUsername = username.trim()
-            when (r.next) {
-                "mfa" -> { stage.value = Stage.MFA; "mfa" }
-                "enroll" -> { stage.value = Stage.ENROLL; "enroll" }
-                else -> { finishSignIn(); null }
-            }
+            next(r)
         } catch (e: ApiException) {
-            when {
-                e.status == 0 -> "Can't reach $url. Check the address and that your phone can reach it."
-                e.status == 404 -> "There's no DogEar server at $url."
-                else -> e.message
-            }
+            reachError(e, url)
+        }
+    }
+
+    /** The first account on a new server (an admin), with the setup code from its log. */
+    suspend fun setUpServer(serverInput: String, code: String, displayName: String, username: String, password: String): String? {
+        val url = useServer(serverInput) ?: return "That doesn't look like a web address."
+        return try {
+            val r = api.setup(code.trim(), displayName.trim(), username.trim().lowercase(), password)
+            prefs.server = url.toString()
+            prefs.lastUsername = username.trim().lowercase()
+            next(r)
+        } catch (e: ApiException) {
+            reachError(e, url)
+        }
+    }
+
+    /** An invite or password-reset link: https://notes.example.com/invite#token */
+    data class InviteLink(val server: String, val token: String)
+
+    fun parseInvite(link: String): InviteLink? {
+        val s = link.trim()
+        val hash = s.indexOf('#')
+        if (hash <= 0) return null
+        val token = s.substring(hash + 1).trim()
+        val base = s.substring(0, hash).trim().removeSuffix("/").removeSuffix("/invite").removeSuffix("/")
+        if (token.length < 10 || base.isEmpty()) return null
+        return InviteLink(base, token)
+    }
+
+    /** What an invite or reset link is for. */
+    suspend fun inviteInfo(link: InviteLink): Result<InviteInfo> {
+        val url = useServer(link.server) ?: return Result.failure(ApiException(400, "That doesn't look like a link to a DogEar server."))
+        return try {
+            Result.success(api.inviteInfo(link.token))
+        } catch (e: ApiException) {
+            Result.failure(ApiException(e.status, reachError(e, url) ?: "That link didn't work", e.code))
+        }
+    }
+
+    suspend fun acceptInvite(link: InviteLink, info: InviteInfo, password: String, displayName: String): String? {
+        val url = useServer(link.server) ?: return "That doesn't look like a link to a DogEar server."
+        return try {
+            val r = api.acceptInvite(link.token, password, displayName.trim())
+            prefs.server = url.toString()
+            prefs.lastUsername = info.username
+            next(r)
+        } catch (e: ApiException) {
+            reachError(e, url)
         }
     }
 
@@ -199,7 +269,7 @@ class Repo(private val context: Context, val prefs: Prefs, val db: Db, val api: 
             "enroll"
         } else {
             finishSignIn()
-            r.recoveryCodesLeft?.let { if (it <= 3) messages.tryEmit("You have $it recovery codes left. Make new ones in Settings on the web.") }
+            r.recoveryCodesLeft?.let { if (it <= 3) messages.tryEmit("You have $it recovery code${if (it == 1) "" else "s"} left. Make new ones in Settings, Sign-in and security.") }
             null
         }
     } catch (e: ApiException) {
@@ -579,6 +649,46 @@ class Repo(private val context: Context, val prefs: Prefs, val db: Db, val api: 
         return mine.sortedBy { it.name.lowercase() } + shared.sortedBy { it.name.lowercase() }
     }
 
+    /** Roots of notebooks other people shared with me, by owner (as the web app's sidebar shows them). */
+    fun sharedRoots(): Map<Long, List<Folder>> {
+        val uid = me.value?.id
+        val all = folders.value
+        val out = LinkedHashMap<Long, MutableList<Folder>>()
+        val seen = HashSet<String>()
+        for (s in sharesIn.value) {
+            val f = all[s.folderId] ?: continue
+            if (f.spaceId == uid || f.id in seen) continue
+            // Inside another share I already see: it shows under that one.
+            val covered = sharesIn.value.any { o ->
+                val of = all[o.folderId]
+                of != null && of.id != f.id && of.spaceId == f.spaceId && (of.path.isEmpty() || f.path.startsWith("${of.path}/"))
+            }
+            if (covered) continue
+            out.getOrPut(f.spaceId) { mutableListOf() } += f
+            seen += f.id
+        }
+        // Anything else of someone else's whose notebook above isn't here (the server's word is the shares; this is a safety net).
+        for (f in all.values) {
+            if (f.spaceId == uid || f.id in seen) continue
+            if (f.parentId != null && f.parentId in all) continue
+            out.getOrPut(f.spaceId) { mutableListOf() } += f
+            seen += f.id
+        }
+        return out.mapValues { (_, list) -> list.sortedBy { it.name.lowercase() } }
+    }
+
+    /** Names of the people one of my notebooks is shared with (directly, or through one above it). */
+    fun sharedWith(folder: Folder): List<String> {
+        val all = folders.value
+        val ids = LinkedHashSet<Long>()
+        for (s in sharesOut.value) {
+            val f = all[s.folderId] ?: continue
+            if (f.spaceId != folder.spaceId) continue
+            if (f.id == folder.id || f.path.isEmpty() || folder.path.startsWith("${f.path}/")) ids += s.userId
+        }
+        return ids.mapNotNull { people.value[it]?.displayName }
+    }
+
     fun children(id: String): List<Folder> = folders.value.values.filter { it.parentId == id }.sortedBy { it.name.lowercase() }
 
     fun ownerName(spaceId: Long): String? = if (spaceId == me.value?.id) null else people.value[spaceId]?.displayName
@@ -741,6 +851,197 @@ class Repo(private val context: Context, val prefs: Prefs, val db: Db, val api: 
     }
 
     suspend fun upload(noteId: String, name: String, mime: String, bytes: ByteArray): Attachment = api.upload(noteId, name, mime, bytes)
+
+    /** The trashed note's text, for a look before restoring it. */
+    suspend fun trashText(id: String): String = api.get<TextBody>("/api/trash/$id/text").text
+
+    /** Restores and says what came back (a note or a notebook). */
+    suspend fun restoreItem(id: String): Restored {
+        val r = api.post<Restored>("/api/trash/$id/restore")
+        pull()
+        return r
+    }
+
+    /** Deletes everything of yours in the trash for good. */
+    suspend fun emptyTrash() {
+        api.delete<JsonElement>("/api/trash")
+    }
+
+    // ---------------------------------------------------------------- notebooks: moving and sharing
+
+    /** Moves a notebook (and everything in it) into another of the same person's notebooks. */
+    fun moveFolder(id: String, parentId: String) {
+        val f = folders.value[id] ?: return
+        val parent = folders.value[parentId] ?: return
+        if (f.parentId == parentId || parent.spaceId != f.spaceId || parent.id == f.id || parent.path.startsWith("${f.path}/")) return
+        val taken = folders.value.values.filter { it.parentId == parentId && it.id != id }.map { it.name.lowercase() }.toSet()
+        var name = f.name
+        var i = 2
+        while (name.lowercase() in taken) name = "${f.name} (${i++})"
+        val oldPath = f.path
+        val newPath = folderPath(parent, name)
+        // Everything inside follows (the next sync has the server's own word on it).
+        folders.update { m ->
+            m.mapValues { (_, x) ->
+                when {
+                    x.id == id -> x.copy(parentId = parentId, name = name, path = newPath)
+                    x.spaceId == f.spaceId && x.path.startsWith("$oldPath/") -> x.copy(path = newPath + x.path.removePrefix(oldPath))
+                    else -> x
+                }
+            }
+        }
+        notes.update { m ->
+            m.mapValues { (_, n) -> if (n.spaceId == f.spaceId && n.path.startsWith("$oldPath/")) n.copy(path = newPath + n.path.removePrefix(oldPath)) else n }
+        }
+        db.replaceAll("folders", folders.value.mapValues { json.encodeToString(Folder.serializer(), it.value) })
+        db.replaceAll("notes", notes.value.mapValues { json.encodeToString(Note.serializer(), it.value) })
+        enqueue(Op("updateFolder", id, parentId = parentId, name = if (name != f.name) name else null))
+    }
+
+    suspend fun shares(folderId: String): List<ShareEntry> = api.get("/api/folders/$folderId/shares")
+
+    /** Everyone on this DogEar (to share with). */
+    suspend fun directory(): List<Person> = api.get("/api/people")
+
+    /** none, read or write. */
+    suspend fun setShare(folderId: String, userId: Long, permission: String): List<ShareEntry> {
+        val r: List<ShareEntry> = if (permission == "none") api.delete("/api/folders/$folderId/shares/$userId")
+        else api.put("/api/folders/$folderId/shares/$userId", buildJsonObject { put("permission", permission) })
+        scope.launch { pull() }
+        return r
+    }
+
+    /** Who already has a notebook through one above it. */
+    fun inheritedShares(folderId: String): Map<Long, Pair<Folder, String>> {
+        val out = LinkedHashMap<Long, Pair<Folder, String>>()
+        var p = folders.value[folderId]?.parentId?.let { folders.value[it] }
+        while (p != null) {
+            for (s in sharesOut.value) if (s.folderId == p.id && s.userId !in out) out[s.userId] = p to s.permission
+            p = p.parentId?.let { folders.value[it] }
+        }
+        return out
+    }
+
+    /** "Unfiled" for your own top level, else the notebook's name. */
+    fun folderLabel(f: Folder): String = when {
+        f.path.isNotEmpty() && f.parentId != null -> f.name
+        f.spaceId == me.value?.id -> "Unfiled"
+        else -> people.value[f.spaceId]?.displayName?.let { "$it's notes" } ?: f.name.ifBlank { "Notes" }
+    }
+
+    // ---------------------------------------------------------------- a note's history and links
+
+    suspend fun history(noteId: String): List<Version> = api.get("/api/notes/$noteId/history")
+
+    suspend fun versionText(id: Long): String = api.get<TextBody>("/api/history/$id").text
+
+    suspend fun restoreVersion(id: Long) {
+        api.post<JsonElement>("/api/history/$id/restore")
+    }
+
+    suspend fun backlinks(noteId: String): List<Backlink> = api.get("/api/notes/$noteId/backlinks")
+
+    /** The address of a note on the web (works for anyone who can see it). */
+    fun noteLink(id: String): String = (prefs.server ?: api.origin()).trimEnd('/') + "/n/$id"
+
+    /** All tags with how many notes have each. */
+    fun tagCounts(): List<Pair<String, Int>> =
+        notes.value.values.flatMap { it.tags }.groupingBy { it }.eachCount().toList().sortedBy { it.first.lowercase() }
+
+    // ---------------------------------------------------------------- your account
+
+    private fun gotMe(u: User) {
+        me.value = u
+        db.setMeta("me", json.encodeToString(User.serializer(), u))
+    }
+
+    suspend fun refreshMe(): User = api.get<User>("/api/me").also { gotMe(it) }
+
+    suspend fun setName(name: String) = gotMe(api.patch<User>("/api/me", buildJsonObject { put("displayName", name.trim()) }))
+
+    suspend fun setColor(color: String) = gotMe(api.patch<User>("/api/me", buildJsonObject { put("color", color) }))
+
+    suspend fun changePassword(current: String, next: String): Int =
+        api.post<PasswordChanged>("/api/me/password", buildJsonObject { put("current", current); put("next", next) }).signedOutOthers
+
+    suspend fun totpBegin(): TotpBegin = api.post("/api/me/totp/begin")
+
+    /** Turns two-step sign-in on; while signing in (it was required), that finishes signing in. */
+    suspend fun totpEnable(code: String): List<String> {
+        val r = api.post<RecoveryCodes>("/api/me/totp/enable", buildJsonObject { put("code", code.filter(Char::isDigit)) })
+        r.csrf?.let { api.csrf = it }
+        if (stage.value == Stage.READY) runCatching { refreshMe() }
+        return r.recoveryCodes
+    }
+
+    /** After saving the recovery codes from setting it up while signing in. */
+    suspend fun finishEnrolling(): String? = try {
+        finishSignIn()
+        null
+    } catch (e: ApiException) {
+        e.message
+    }
+
+    suspend fun totpDisable(password: String, code: String) {
+        api.post<JsonElement>("/api/me/totp/disable", buildJsonObject { put("password", password); put("code", code.trim()) })
+        runCatching { refreshMe() }
+    }
+
+    suspend fun newRecoveryCodes(password: String): List<String> {
+        val r = api.post<RecoveryCodes>("/api/me/recovery-codes", buildJsonObject { put("password", password) })
+        runCatching { refreshMe() }
+        return r.recoveryCodes
+    }
+
+    suspend fun sessions(): List<SessionInfo> = api.get("/api/me/sessions")
+
+    suspend fun endSession(id: String) {
+        api.delete<JsonElement>("/api/me/sessions/$id")
+    }
+
+    suspend fun endOtherSessions() {
+        api.post<JsonElement>("/api/me/sessions/revoke-others")
+    }
+
+    // ---------------------------------------------------------------- people and security (admins)
+
+    suspend fun adminUsers(): List<AdminUser> = api.get("/api/admin/users")
+
+    suspend fun addUser(displayName: String, username: String, admin: Boolean): AddedUser =
+        api.post("/api/admin/users", buildJsonObject { put("displayName", displayName.trim()); put("username", username.trim().lowercase()); put("role", if (admin) "admin" else "user") })
+
+    suspend fun setUserRole(id: Long, admin: Boolean): AdminUser = api.patch("/api/admin/users/$id", buildJsonObject { put("role", if (admin) "admin" else "user") })
+
+    suspend fun setUserDisabled(id: Long, disabled: Boolean): AdminUser = api.patch("/api/admin/users/$id", buildJsonObject { put("disabled", disabled) })
+
+    suspend fun userLink(id: Long): LinkMade = api.post("/api/admin/users/$id/link")
+
+    suspend fun resetUser2fa(id: Long): AdminUser = api.post("/api/admin/users/$id/reset-2fa")
+
+    suspend fun removeUser(id: Long) {
+        api.delete<JsonElement>("/api/admin/users/$id")
+    }
+
+    suspend fun adminSettings(): AdminSettings = api.get("/api/admin/settings")
+
+    suspend fun setRequire2fa(on: Boolean): AdminSettings = api.patch("/api/admin/settings", buildJsonObject { put("require2fa", on) })
+
+    suspend fun audit(before: Long? = null): List<AuditRow> = api.get("/api/admin/audit" + (before?.let { "?before=$it" } ?: ""))
+
+    /** Rescans everyone's notes folder: totals of new, changed and gone files. */
+    suspend fun rescan(): ScanResult {
+        val r = api.post<Map<String, ScanResult>>("/api/admin/rescan")
+        return ScanResult(r.values.sumOf { it.added }, r.values.sumOf { it.changed }, r.values.sumOf { it.removed })
+    }
+
+    // ---------------------------------------------------------------- what's on the phone
+
+    /** Bytes kept on the phone: the database and the cached pictures and files. */
+    fun storageUsed(): Long {
+        fun size(f: java.io.File): Long = if (f.isDirectory) (f.listFiles() ?: emptyArray()).sumOf { size(it) } else f.length()
+        val dbFiles = listOf("dogear.db", "dogear.db-wal", "dogear.db-shm").map { context.getDatabasePath(it) }
+        return dbFiles.sumOf { if (it.exists()) it.length() else 0L } + size(java.io.File(context.cacheDir, "files"))
+    }
 
     companion object {
         private const val TAG = "DogEar"

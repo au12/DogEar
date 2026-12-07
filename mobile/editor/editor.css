@@ -1,4 +1,4 @@
-/* The note editor page inside the Android app: the note on paper, the tools on top of the keyboard. */
+/* The note editor page inside the apps (Android, iPhone, iPad, Mac): the note on paper, the tools on top of the keyboard. */
 
 :root {
   --paper: #fdfdfc;
@@ -21,6 +21,14 @@
   --code-bg: #f0f2f3;
   --tag-bg: #eceef0;
   --mark: #fff1a8;
+  --mark-strong: #ffe066;
+  --mark-line: #f0c419;
+  --code-keyword: #7c3aed;
+  --code-string: #2b7a3d;
+  --code-number: #b4530c;
+  --code-fn: #1d5fb8;
+  --code-type: #a1306f;
+  --code-prop: #0e6f7f;
   --fold: #c2410c;
   --shadow-pop: 0 10px 30px rgba(20, 24, 36, 0.14), 0 2px 6px rgba(20, 24, 36, 0.08);
   --font: 'Atkinson Hyperlegible Next Variable', 'Atkinson Hyperlegible Next', system-ui, sans-serif;
@@ -30,6 +38,9 @@
   --r-m: 10px;
   --r-l: 16px;
   --rb-h: 52px;
+  /* The note's column; #note pads it, so the Markdown editor adds none of its own. */
+  --measure: 46rem;
+  --page-pad: 0px;
   color-scheme: light;
 }
 
@@ -54,6 +65,14 @@
   --code-bg: #262a33;
   --tag-bg: #2a2e37;
   --mark: #5b4b12;
+  --mark-strong: #7a6311;
+  --mark-line: #9c7f14;
+  --code-keyword: #c4a5ff;
+  --code-string: #8fd19e;
+  --code-number: #f3a96b;
+  --code-fn: #8cb8ff;
+  --code-type: #f29ac4;
+  --code-prop: #7fd3e0;
   --fold: #e0703c;
   --shadow-pop: 0 12px 34px rgba(0, 0, 0, 0.45), 0 2px 6px rgba(0, 0, 0, 0.3);
   color-scheme: dark;
@@ -91,14 +110,238 @@ body {
 :root[data-align='center'] {
   --col-start: auto;
 }
-#note {
+#note,
+#backlinks {
   padding: 6px 20px 0;
-  max-width: 46rem;
+  max-width: calc(var(--measure) + 40px);
   margin: 0 auto 0 var(--col-start);
+}
+:root[data-width='wide'] {
+  --measure: 60rem;
 }
 .rich-doc {
   min-height: calc(100vh - 40px);
-  padding-bottom: calc(var(--rb-h) * 3 + 40vh);
+  /* Room to scroll the end of the note up above the formatting bar and the keyboard. */
+  padding-bottom: calc(var(--rb-h) * 2 + 25vh);
+}
+.md-host .cm-content {
+  min-height: calc(100vh - 40px);
+  padding-bottom: calc(var(--rb-h) * 2 + 25vh) !important;
+}
+:root[data-toolbar='none'] .rich-doc,
+:root[data-toolbar='none'] .md-host .cm-content {
+  padding-bottom: 20vh !important;
+}
+
+/* A Mac: a window, a pointer and a keyboard; a little more air around the page. */
+:root[data-platform='mac'] #note,
+:root[data-platform='mac'] #backlinks {
+  padding-left: 36px;
+  padding-right: 36px;
+  max-width: calc(var(--measure) + 72px);
+}
+:root[data-platform='mac'] #note {
+  padding-top: 14px;
+}
+:root[data-platform='mac'] {
+  --note-size: 16px;
+}
+:root[data-platform='mac'][data-size='small'] {
+  --note-size: 14.5px;
+}
+:root[data-platform='mac'][data-size='large'] {
+  --note-size: 18.5px;
+}
+
+/* ------------------------------------------------------------ reading a note */
+
+.prose {
+  font-size: var(--note-size);
+  line-height: 1.62;
+  overflow-wrap: anywhere;
+  padding: 2px 0 48px;
+  min-height: calc(60vh);
+}
+.prose > :first-child {
+  margin-top: 0;
+}
+.prose h1,
+.prose h2,
+.prose h3,
+.prose h4 {
+  line-height: 1.25;
+  letter-spacing: -0.012em;
+  margin: 1.4em 0 0.45em;
+}
+.prose h1 {
+  font-size: 1.7em;
+}
+.prose h2 {
+  font-size: 1.38em;
+}
+.prose h3 {
+  font-size: 1.16em;
+}
+.prose h4 {
+  font-size: 1em;
+}
+.prose p,
+.prose ul,
+.prose ol,
+.prose blockquote,
+.prose pre,
+.prose table {
+  margin: 0 0 0.85em;
+}
+.prose ul,
+.prose ol {
+  padding-left: 1.4em;
+}
+.prose li + li {
+  margin-top: 0.2em;
+}
+.prose li.task {
+  list-style: none;
+  margin-left: -1.4em;
+}
+.prose li.task-done {
+  color: var(--faint);
+  text-decoration: line-through;
+}
+.prose input[type='checkbox'] {
+  width: 1.15em;
+  height: 1.15em;
+  margin: 0 0.5em 0 0;
+  vertical-align: -0.18em;
+  accent-color: var(--ink);
+}
+.prose blockquote {
+  border-left: 3px solid var(--rule-strong);
+  padding-left: 14px;
+  color: var(--ink-2);
+  margin-left: 0;
+}
+.prose code {
+  font-family: var(--mono);
+  font-size: 0.88em;
+  background: var(--code-bg);
+  border-radius: 4px;
+  padding: 0.1em 0.3em;
+}
+.prose pre {
+  background: var(--code-bg);
+  border-radius: 8px;
+  padding: 12px 14px;
+  overflow-x: auto;
+}
+.prose pre code {
+  background: transparent;
+  padding: 0;
+  font-size: 0.86em;
+}
+.prose img {
+  max-width: 100%;
+  height: auto;
+  border-radius: 6px;
+  box-shadow: 0 0 0 1px var(--rule);
+}
+.prose hr {
+  border: 0;
+  border-top: 1px solid var(--rule-strong);
+  margin: 1.6em 0;
+}
+.prose table {
+  border-collapse: collapse;
+  display: block;
+  overflow-x: auto;
+  font-size: 0.92em;
+}
+.prose th,
+.prose td {
+  border: 1px solid var(--rule);
+  padding: 6px 10px;
+  text-align: left;
+}
+.prose th {
+  background: var(--leaf);
+}
+.prose a {
+  color: var(--link);
+  text-decoration-color: var(--link-line);
+  text-underline-offset: 0.18em;
+}
+.prose mark {
+  background: var(--mark);
+  color: inherit;
+  border-radius: 2px;
+  padding: 0 1px;
+}
+.prose .math-display {
+  display: block;
+  margin: 0.5em 0 0.85em;
+  overflow-x: auto;
+  overflow-y: hidden;
+  text-align: center;
+}
+.prose .math:not([data-typeset]) {
+  font-family: var(--mono);
+  font-size: 0.88em;
+  color: var(--faint);
+}
+.prose .math-error {
+  color: var(--danger);
+  font-family: var(--mono);
+  font-size: 0.88em;
+}
+.prose .katex-display {
+  margin: 0;
+}
+.prose-empty {
+  color: var(--faint);
+}
+
+/* ------------------------------------------------------------ notes that link here */
+
+#backlinks:empty {
+  display: none;
+}
+.backlinks {
+  padding: 8px 0 calc(var(--rb-h) + 40px);
+  border-top: 1px solid var(--rule);
+}
+.backlinks h3 {
+  font-size: 13px;
+  color: var(--pencil);
+  margin: 10px 0 6px;
+  font-weight: 650;
+}
+.backlinks button {
+  display: block;
+  width: 100%;
+  text-align: left;
+  border: 0;
+  background: transparent;
+  padding: 10px 8px;
+  margin: 0 -8px;
+  border-radius: var(--r-s);
+  min-height: 44px;
+}
+.backlinks button:active,
+.backlinks button:hover {
+  background: var(--hover);
+}
+.backlinks button strong {
+  display: block;
+  font-size: 15px;
+  color: var(--link);
+}
+.backlinks button span {
+  display: block;
+  color: var(--pencil);
+  font-size: 13px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 button {
