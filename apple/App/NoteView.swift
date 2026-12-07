@@ -237,11 +237,15 @@ struct NoteView: View {
                 .onSubmit {
                     commitTitle()
                     titleFocused = false
+                    // On a Mac, Return goes on into the note. (On an iPhone or iPad the page can't
+                    // bring the keyboard up by itself, so Return is Done there.)
+                    #if os(macOS)
                     session?.call("focus")
+                    #endif
                 }
                 .accessibilityLabel("Title")
                 #if os(iOS)
-                .submitLabel(.next)
+                .submitLabel(.done)
                 #endif
             if let n = note, !(Platform.isPhone && session?.focused == true) {
                 meta(n)

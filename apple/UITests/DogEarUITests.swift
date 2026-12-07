@@ -72,6 +72,9 @@ final class DogEarUITests: XCTestCase {
         tap(title)
         title.typeText("Packing list\n")
         sleep(1)
+        // Into the note (on an iPhone the page can't bring the keyboard up by itself).
+        tapNear(app.webViews.firstMatch, x: 0.3, y: 0.12)
+        sleep(1)
         app.typeText("Written by the app test, \(token)")
         sleep(2)
         shot("writing")
@@ -121,6 +124,16 @@ final class DogEarUITests: XCTestCase {
         e.click()
         #else
         e.tap()
+        #endif
+    }
+
+    private func tapNear(_ e: XCUIElement, x: CGFloat, y: CGFloat) {
+        XCTAssertTrue(e.waitForExistence(timeout: 15), "Nothing to tap: \(e)")
+        let point = e.coordinate(withNormalizedOffset: CGVector(dx: x, dy: y))
+        #if os(macOS)
+        point.click()
+        #else
+        point.tap()
         #endif
     }
 
