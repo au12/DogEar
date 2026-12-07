@@ -67,7 +67,7 @@ final class DogEarUITests: XCTestCase {
         tapNear(app.webViews.firstMatch, x: 0.3, y: 0.12)
         sleep(1)
         app.typeText("Written by the app test, \(token)")
-        sleep(2)
+        sleep(4)  // the page shows what's typed a moment after the keys
         shot("writing")
         XCTAssertTrue(serverHasNote(containing: token), "The new note didn't reach the server")
 
@@ -261,20 +261,28 @@ final class DogEarUITests: XCTestCase {
         return byId
     }
 
-    /// On screen. A Mac reports a sidebar row scrolled out of view as hittable, so there it must
-    /// also be inside the sidebar's visible part, which is the frame a Mac gives the sidebar's
-    /// outline (an iPhone or iPad doesn't keep rows out of view at all).
+    /// On screen, where a tap reaches it. A Mac reports a sidebar row scrolled out of view as
+    /// hittable, so there it must also be inside the sidebar's visible part (the frame a Mac gives
+    /// the sidebar's outline). An iPhone or iPad keeps rows that have scrolled up under the bar at
+    /// the top (a tap there scrolls the list to the top instead), and down under the sync line at
+    /// the bottom, so a sidebar row must be clear of both.
     private func visible(_ e: XCUIElement, inSidebar: Bool) -> Bool {
         guard e.exists, e.isHittable else { return false }
         let f = e.frame
         guard f.width > 1, f.height > 1 else { return false }
+        guard inSidebar else { return true }
         #if os(macOS)
-        if inSidebar {
-            let sidebar = app.outlines.firstMatch
-            return !sidebar.exists || sidebar.frame.contains(CGPoint(x: f.midX, y: f.midY))
-        }
+        let sidebar = app.outlines.firstMatch
+        return !sidebar.exists || sidebar.frame.contains(CGPoint(x: f.midX, y: f.midY))
+        #else
+        let named = app.collectionViews["Sidebar"]
+        let list = named.exists ? named : app.collectionViews.firstMatch
+        guard list.exists else { return true }
+        var top = list.frame.minY
+        let bar = app.navigationBars.firstMatch
+        if bar.exists { top = max(top, bar.frame.maxY) }
+        return f.minY >= top - 2 && f.maxY <= list.frame.maxY - 50
         #endif
-        return true
     }
 
     /// Scrolls the sidebar (the first list on screen) to look for a row: one way and then the other,
