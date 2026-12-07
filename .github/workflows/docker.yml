@@ -227,6 +227,8 @@ jobs:
     needs: test
     runs-on: macos-26
     timeout-minutes: 75
+    outputs:
+      signed: ${{ steps.builds.outputs.signed }}
     env:
       VERSION: ${{ needs.test.outputs.version }}
     steps:
@@ -306,26 +308,18 @@ jobs:
             fi
           done
       - name: Build the apps for release
+        id: builds
         working-directory: apple
-        run: |
-          set -o pipefail
-          build="${{ github.run_number }}"
-          # iPhone and iPad: unsigned. Sideloading tools (AltStore, Sideloadly) sign it with your Apple ID.
-          xcodebuild archive -project DogEar.xcodeproj -scheme DogEar-iOS -destination generic/platform=iOS \
-            -archivePath "$RUNNER_TEMP/DogEar-iOS.xcarchive" CODE_SIGNING_ALLOWED=NO \
-            MARKETING_VERSION="$VERSION" CURRENT_PROJECT_VERSION="$build" -quiet
-          mkdir -p "$RUNNER_TEMP/ipa/Payload"
-          cp -R "$RUNNER_TEMP/DogEar-iOS.xcarchive/Products/Applications/DogEar.app" "$RUNNER_TEMP/ipa/Payload/"
-          (cd "$RUNNER_TEMP/ipa" && zip -qry "$GITHUB_WORKSPACE/DogEar-$VERSION.ipa" Payload)
-          # Mac: a universal app, signed to run locally (not notarized).
-          xcodebuild archive -project DogEar.xcodeproj -scheme DogEar-macOS -destination generic/platform=macOS \
-            -archivePath "$RUNNER_TEMP/DogEar-macOS.xcarchive" CODE_SIGN_IDENTITY=- CODE_SIGN_STYLE=Manual DEVELOPMENT_TEAM= \
-            MARKETING_VERSION="$VERSION" CURRENT_PROJECT_VERSION="$build" -quiet
-          app="$RUNNER_TEMP/DogEar-macOS.xcarchive/Products/Applications/DogEar.app"
-          codesign --verify --deep --strict "$app"
-          lipo -archs "$app/Contents/MacOS/DogEar"
-          ditto -c -k --sequesterRsrc --keepParent "$app" "$GITHUB_WORKSPACE/DogEar-$VERSION-mac.zip"
-          ls -la "$GITHUB_WORKSPACE"/DogEar-*
+        env:
+          BUILD_NUMBER: ${{ github.run_number }}
+          # Signing (optional, see apple/README.md): Developer ID and notarization for the Mac,
+          # TestFlight for the iPhone and iPad (releases only).
+          APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+          APPLE_API_KEY_ID: ${{ secrets.APPLE_API_KEY_ID }}
+          APPLE_API_ISSUER_ID: ${{ secrets.APPLE_API_ISSUER_ID }}
+          APPLE_API_KEY_P8: ${{ secrets.APPLE_API_KEY_P8 }}
+          UPLOAD_TESTFLIGHT: ${{ needs.test.outputs.release }}
+        run: sh scripts/release-builds.sh
       - uses: actions/upload-artifact@v4
         with:
           name: apple-apps
@@ -374,6 +368,9 @@ jobs:
       - name: Release notes
         run: |
           cp docs/release-notes.md "$RUNNER_TEMP/notes.md"
+          if [ "${{ needs.apple.outputs.signed }}" != "true" ]; then
+            printf '\n> The iPhone and iPad app (`.ipa`) is unsigned: install it with AltStore or Sideloadly, which sign it with your Apple ID. The Mac app is not notarized: the first time, open it from System Settings, Privacy & Security, Open Anyway. See [apple/README.md](https://github.com/au12/DogEar/blob/main/apple/README.md).\n' >> "$RUNNER_TEMP/notes.md"
+          fi
           if [ "${{ needs.android.outputs.signed }}" != "true" ]; then
             printf '\n> The APK in this release is signed with the public development key in the repository, because no release key was set up (see android/README.md). Install it only from this page.\n' >> "$RUNNER_TEMP/notes.md"
           fi

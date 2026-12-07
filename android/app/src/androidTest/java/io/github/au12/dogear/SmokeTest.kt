@@ -234,15 +234,16 @@ class SmokeTest {
         shot("android-history")
         backTo("All notes")
 
-        // Notes that link here show under the note.
-        find(By.textContains("VFD sizing notes"), "VFD sizing notes in the list").click()
-        waitFor("output current", 40_000)
-        scrollNoteTo("Linked from")
-        backTo("All notes")
-
-        // Sharing a notebook.
+        // Notes that link here show under the note (from the Work notebook: in All notes, this
+        // one is too far down to be on screen).
         drawerItem("Work")
         waitFor("Quote checklist")
+        find(By.textContains("VFD sizing notes"), "VFD sizing notes in Work").click()
+        waitFor("output current", 40_000)
+        scrollNoteTo("Linked from")
+        backTo("Quote checklist")
+
+        // Sharing a notebook.
         find(By.desc("More"), "The notebook's menu").click()
         find(By.text("Share…"), "Share…").click()
         waitFor("Everything in this notebook is shared", 20_000)

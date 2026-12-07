@@ -66,26 +66,18 @@ struct NoteView: View {
     private var dogeared: Bool { repo.dogears.contains(id) }
 
     var body: some View {
+        presenting(observing(layout))
+    }
+
+    private var layout: some View {
         VStack(spacing: 0) {
             banner
             header
-                .fileExporter(isPresented: $exporting, document: TextFile(text: repo.currentText(id)), contentType: TextFile.markdown, defaultFilename: "\(note?.title ?? "Note").md") { r in
+                .fileExporter(isPresented: $exporting, document: TextFile(text: exportText), contentType: TextFile.markdown, defaultFilename: exportName) { r in
                     if case .success = r { repo.toast("Saved.") }
                 }
-            ZStack {
-                if let s = session {
-                    EditorView(controller: s.controller)
-                        .opacity(s.status == "loading" || s.status == "fetching" ? 0 : 1)
-                    if s.status == "loading" || s.status == "fetching" {
-                        ProgressView().frame(maxWidth: .infinity, maxHeight: .infinity)
-                    }
-                    if let m = s.missing {
-                        EmptyState(title: "Can't open this note", message: m)
-                            .background(Color.paper)
-                    }
-                }
-            }
-            .modifier(Pickers(session: session, photo: $photo))
+            editor
+                .modifier(Pickers(session: session, photo: $photo))
         }
         .background(Color.paper)
         #if os(iOS)
@@ -93,52 +85,118 @@ struct NoteView: View {
         #endif
         .toolbar { toolbar }
         .focusedSceneValue(\.noteActions, actions)
-        .task { start() }
-        .onDisappear {
-            commitTitle()
-            repo.onNoteOnServer = nil
-            session?.close()
-        }
-        .onChange(of: titleFocused) { _, f in if !f { commitTitle() } }
-        .onChange(of: note?.title) { _, t in
-            if !titleFocused, let t, !(isNew && t == "Untitled") { title = t }
-        }
-        .onChange(of: phase) { _, p in
-            if p == .active { session?.call("reconnect") } else { session?.call("flush") }
-        }
-        .onChange(of: scheme) { _, _ in sendLook() }
-        .onChange(of: prefs.textSize) { _, _ in sendLook() }
-        .onChange(of: prefs.align) { _, _ in sendLook() }
-        .onChange(of: prefs.width) { _, _ in sendLook() }
-        .onChange(of: prefs.editorKind) { _, k in session?.call("setKind", .string(k)) }
-        .onChange(of: mode) { _, m in session?.call("setMode", .string(m)) }
-        .task(id: "\(note?.rev ?? 0)|\(note?.title ?? "")|\(repo.sync.reachable)") { await loadBacklinks() }
-        .sheet(isPresented: $showHistory) { HistoryView(noteId: id) }
-        .sheet(isPresented: $moving) {
-            if let n = note {
-                FolderPickerView(title: "Move “\(n.title)”", message: "The file moves to the new notebook on your server. Links to it are updated.", disabled: { $0.id == n.folderId }) { f in
-                    repo.moveNote(id, to: f.id)
-                    repo.toast("Moved to \(repo.folderLabel(f)).")
+    }
+
+    @ViewBuilder
+    private var editor: some View {
+        ZStack {
+            if let s = session {
+                let loading = s.status == "loading" || s.status == "fetching"
+                EditorView(controller: s.controller)
+                    .opacity(loading ? 0 : 1)
+                if loading {
+                    ProgressView().frame(maxWidth: .infinity, maxHeight: .infinity)
+                }
+                if let m = s.missing {
+                    EmptyState(title: "Can't open this note", message: m)
+                        .background(Color.paper)
                 }
             }
         }
-        .sheet(isPresented: $sharing) { if let f = folder { ShareView(folderId: f.id) } }
-        .quickLookPreview(Binding(get: { session?.preview }, set: { session?.preview = $0 }))
-        .confirmationDialog("Move “\(note?.title ?? "")” to the trash?", isPresented: $confirmTrash, titleVisibility: .visible) {
-            Button("Move to trash", role: .destructive) { trash() }
-        } message: {
-            Text("You can get it back from the trash for \(repo.trashDays) days.")
-        }
-        .alert("Create “\(session?.askCreate ?? "")”?", isPresented: Binding(get: { session?.askCreate != nil }, set: { if !$0 { session?.askCreate = nil } })) {
-            Button("Create note") {
-                if let t = session?.askCreate { session?.createLinked(t) }
-                session?.askCreate = nil
+    }
+
+    /// Keeping the page in step with the app: settings, the title, coming and going.
+    private func observing(_ content: some View) -> some View {
+        content
+            .task { start() }
+            .onDisappear {
+                commitTitle()
+                repo.onNoteOnServer = nil
+                session?.close()
             }
-            Button("Cancel", role: .cancel) { session?.askCreate = nil }
-        } message: {
-            Text("There's no note with this title yet. It will go in \(folder.map { repo.folderLabel($0) } ?? "this notebook").")
+            .onChange(of: titleFocused) { _, f in if !f { commitTitle() } }
+            .onChange(of: note?.title) { _, t in titleChanged(t) }
+            .onChange(of: phase) { _, p in
+                if p == .active { session?.call("reconnect") } else { session?.call("flush") }
+            }
+            .onChange(of: scheme) { _, _ in sendLook() }
+            .onChange(of: prefs.textSize) { _, _ in sendLook() }
+            .onChange(of: prefs.align) { _, _ in sendLook() }
+            .onChange(of: prefs.width) { _, _ in sendLook() }
+            .onChange(of: prefs.editorKind) { _, k in session?.call("setKind", .string(k)) }
+            .onChange(of: mode) { _, m in session?.call("setMode", .string(m)) }
+            .task(id: backlinksKey) { await loadBacklinks() }
+    }
+
+    /// Sheets and questions over the note.
+    private func presenting(_ content: some View) -> some View {
+        content
+            .sheet(isPresented: $showHistory) { HistoryView(noteId: id) }
+            .sheet(isPresented: $moving) { movePicker }
+            .sheet(isPresented: $sharing) { shareSheet }
+            .sheet(isPresented: $details) { detailsSheet }
+            .quickLookPreview(previewURL)
+            .confirmationDialog(trashQuestion, isPresented: $confirmTrash, titleVisibility: .visible) {
+                Button("Move to trash", role: .destructive) { trash() }
+            } message: {
+                Text(trashDetail)
+            }
+            .alert(createQuestion, isPresented: askingCreate) {
+                Button("Create note") { createLinked() }
+                Button("Cancel", role: .cancel) { session?.askCreate = nil }
+            } message: {
+                Text(createDetail)
+            }
+    }
+
+    @ViewBuilder
+    private var movePicker: some View {
+        if let n = note {
+            FolderPickerView(title: "Move “\(n.title)”", message: "The file moves to the new notebook on your server. Links to it are updated.", disabled: { $0.id == n.folderId }) { f in
+                repo.moveNote(id, to: f.id)
+                repo.toast("Moved to \(repo.folderLabel(f)).")
+            }
         }
-        .sheet(isPresented: $details) { if let n = note { NoteDetails(note: n) } }
+    }
+
+    @ViewBuilder
+    private var shareSheet: some View {
+        if let f = folder { ShareView(folderId: f.id) }
+    }
+
+    @ViewBuilder
+    private var detailsSheet: some View {
+        if let n = note { NoteDetails(note: n) }
+    }
+
+    private var exportText: String { repo.currentText(id) }
+    private var exportName: String { "\(note?.title ?? "Note").md" }
+    private var backlinksKey: String { "\(note?.rev ?? 0)|\(note?.title ?? "")|\(repo.sync.reachable)" }
+    private var trashQuestion: String { "Move “\(note?.title ?? "")” to the trash?" }
+    private var trashDetail: String { "You can get it back from the trash for \(repo.trashDays) days." }
+    private var createQuestion: String { "Create “\(session?.askCreate ?? "")”?" }
+
+    private var createDetail: String {
+        let place = folder.map { repo.folderLabel($0) } ?? "this notebook"
+        return "There's no note with this title yet. It will go in \(place)."
+    }
+
+    private var previewURL: Binding<URL?> {
+        Binding(get: { session?.preview }, set: { session?.preview = $0 })
+    }
+
+    private var askingCreate: Binding<Bool> {
+        Binding(get: { session?.askCreate != nil }, set: { if !$0 { session?.askCreate = nil } })
+    }
+
+    private func titleChanged(_ t: String?) {
+        guard !titleFocused, let t, !(isNew && t == "Untitled") else { return }
+        title = t
+    }
+
+    private func createLinked() {
+        if let t = session?.askCreate { session?.createLinked(t) }
+        session?.askCreate = nil
     }
 
     // MARK: - Pieces
