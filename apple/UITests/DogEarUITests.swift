@@ -173,7 +173,8 @@ final class DogEarUITests: XCTestCase {
         // Settings, Appearance: dark, and a note in it.
         #if os(iOS)
         tap(app.navigationBars["People and security"].buttons.element(boundBy: 0))
-        tap(app.buttons["Theme"].firstMatch)
+        // The picker reads as its name and choice ("Theme, Match iPhone"); its menu, as the choices.
+        tap(app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "Theme")).firstMatch)
         tap(app.buttons["Dark"].firstMatch)
         XCTAssertTrue(waitForDarkScreen(timeout: 10), "The app didn't turn dark")
         tap(app.buttons["Done"].firstMatch)
