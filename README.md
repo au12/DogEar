@@ -151,6 +151,17 @@ Each release has `DogEar-<version>.ipa` for the iPhone and iPad (iOS 18 or newer
 
 The apps aren't signed with an Apple Developer account yet. Install the `.ipa` with AltStore or Sideloadly, which sign it with your Apple ID; the Mac app opens once you allow it in System Settings, Privacy & Security. Details, building them yourself, and turning on signing (Developer ID and TestFlight) with the GitHub CLI: [apple/README.md](apple/README.md).
 
+<p align="center">
+  <img src="docs/screenshots/ipad-note.jpg" width="100%" alt="The iPad app: notebooks, the list and a note with formulas side by side">
+</p>
+
+<p align="center">
+  <img src="docs/screenshots/iphone-notebooks.jpg" width="24%" alt="Notebooks and tags on an iPhone">
+  <img src="docs/screenshots/iphone-checklist.jpg" width="24%" alt="A checklist on an iPhone">
+  <img src="docs/screenshots/iphone-note.jpg" width="24%" alt="A note with formulas on an iPhone">
+  <img src="docs/screenshots/iphone-dark.jpg" width="24%" alt="The dark theme on an iPhone">
+</p>
+
 ## Moving from Joplin
 
 Copy any of these into your folder in the notes share, `/mnt/user/notes/<your username>/`, or into a folder inside it if you want your notebooks to land there:

@@ -18,6 +18,9 @@ final class DogEarUITests: XCTestCase {
         continueAfterFailure = false
         app = XCUIApplication()
         app.launchArguments = ["-ui-testing"]
+        #if os(macOS)
+        app.launchArguments += ["-ApplePersistenceIgnoreState", "YES"]  // a new window each time, not the last one's place
+        #endif
         #if os(iOS)
         if UIDevice.current.userInterfaceIdiom == .pad { XCUIDevice.shared.orientation = .landscapeLeft }
         #endif
@@ -61,15 +64,28 @@ final class DogEarUITests: XCTestCase {
         sleep(2)
         tap(title)
         // iPhone and iPad share a server in CI, so each writes its own note.
-        title.typeText(platform == "ipad" ? "Trip planning\n" : "Packing list\n")
-        sleep(1)
-        // Into the note (on an iPhone the page can't bring the keyboard up by itself).
-        tapNear(app.webViews.firstMatch, x: 0.3, y: 0.12)
+        let name = platform == "ipad" ? "Trip planning" : "Packing list"
+        title.typeText(name + "\n")
+        sleep(2)  // for the keyboard to go and the note to settle
+        // Into the note, well below the title (an iPhone's page can't bring the keyboard up by itself).
+        tapNear(app.webViews.firstMatch, x: 0.3, y: 0.25)
         sleep(1)
         app.typeText("Written by the app test, \(token)")
+        // The words went into the note, not the title. (A title used before gets " (2)" added.)
+        if let t = title.value as? String, t.contains("Written") {
+            XCTFail("The title took the typing: \(t)")
+        }
         sleep(4)  // the page shows what's typed a moment after the keys
         shot("writing")
-        XCTAssertTrue(serverHasNote(containing: token), "The new note didn't reach the server")
+        if !serverHasNote(containing: token) {
+            // What the note showed, to tell typing that went astray from a change that didn't sync.
+            let tree = XCTAttachment(string: app.debugDescription)
+            tree.name = "hierarchy-\(platform)-new-note-not-on-server"
+            tree.lifetime = .keepAlways
+            add(tree)
+            failureShot("new note not on server")
+            XCTFail("The new note didn't reach the server")
+        }
 
         // A note with formulas, last: its page is big, so nothing is looked up on screen after it.
         #if os(iOS)
