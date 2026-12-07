@@ -275,3 +275,19 @@ struct TagText: View {
         #endif
     }
 }
+
+/// A spinner that only appears if loading takes more than a moment, so a note that opens at
+/// once doesn't flash one.
+struct LoadingIndicator: View {
+    @State private var shown = false
+
+    var body: some View {
+        ProgressView()
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+            .opacity(shown ? 1 : 0)
+            .task {
+                try? await Task.sleep(nanoseconds: 400_000_000)
+                shown = true
+            }
+    }
+}

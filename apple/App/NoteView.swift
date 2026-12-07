@@ -92,12 +92,12 @@ struct NoteView: View {
     private var editor: some View {
         ZStack {
             if let s = session {
-                let loading = s.status == "loading" || s.status == "fetching"
+                let loading = s.status == "loading" || s.status == "fetching" || s.status == "opening"
                 EditorView(controller: s.controller)
                     .id(ObjectIdentifier(s.controller))
                     .opacity(loading ? 0 : 1)
                 if loading {
-                    ProgressView().frame(maxWidth: .infinity, maxHeight: .infinity)
+                    LoadingIndicator()
                 }
                 if let m = s.missing {
                     EmptyState(title: "Can't open this note", message: m)

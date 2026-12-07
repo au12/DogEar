@@ -47,12 +47,12 @@ for test in json.loads(manifest.read_text()):
         if exported.lower().endswith(".txt") and name.startswith("hierarchy-"):
             shutil.copy(src / exported, out / re.sub(r"_\d+_[0-9A-Fa-f-]{8,}\.txt$", ".txt", name.replace(":", "-")))
             continue
-        if not exported.lower().endswith(".png"):
+        # Screenshots are PNGs, whatever the exported file is called.
+        if (src / exported).read_bytes()[:8] != b"\x89PNG\r\n\x1a\n":
             continue
         # "iphone-list_0_6B3C….png" -> "iphone-list.png"
-        name = re.sub(r"_\d+_[0-9A-Fa-f-]{8,}\.png$", ".png", name)
-        if not name.lower().endswith(".png"):
-            name += ".png"
+        name = re.sub(r"_\d+_[0-9A-Fa-f-]{8,}(\.\w+)?$", "", name)
+        name = re.sub(r"\.png$", "", name, flags=re.I) + ".png"
         shutil.copy(src / exported, out / name)
         upright(out / name)
         print(out / name)

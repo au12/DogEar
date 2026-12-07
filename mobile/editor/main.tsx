@@ -456,7 +456,8 @@ function open(cfg: OpenConfig): void {
     view: 0,
     provider: null,
     socket: null,
-    status: 'local',
+    // Not 'local' yet, so the app hears when the note is showing (setStatus below).
+    status: 'opening',
     synced: false,
     dirty: !!cfg.dirty,
   };

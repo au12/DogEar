@@ -39,7 +39,7 @@ final class NoteSession {
         self.id = id
         self.repo = repo
         self.nav = nav
-        controller = EditorController(api: repo.api)
+        controller = EditorPool.take(api: repo.api)
         // What the page saves goes to the device's copy even after the note is left: its last
         // changes arrive just after (the page hands them over as it closes).
         let r = repo
@@ -114,7 +114,16 @@ final class NoteSession {
         guard let cfg = makeConfig?() else { return }
         controller.call("setNotes", .array(repo.notes.values.filter { $0.id != id }.map(\.title).uniqued().prefix(5000).map { .string($0) }))
         controller.call("open", cfg)
-        if status == "loading" || status == "fetching" { status = "local" }
+        // The page says when it's showing the note (until then the view shows it's loading). If
+        // it doesn't say so in a few seconds, the page is shown anyway, as it is.
+        if status == "loading" || status == "fetching" { status = "opening" }
+        Task { [weak self] in
+            try? await Task.sleep(nanoseconds: 6_000_000_000)
+            if let self, self.status == "opening" {
+                AppLog.info("note \(self.id): the page didn't say it had opened the note")
+                self.status = "local"
+            }
+        }
     }
 
     /// Leaving the note: save now, then let the page go.

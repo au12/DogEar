@@ -1,4 +1,7 @@
 import XCTest
+#if os(macOS)
+import AppKit
+#endif
 
 /// The app against a real DogEar server with the demo notes (scripts/demo-notes.sh), the way
 /// someone uses it: sign in, read, write, and check the server got it. Screenshots are kept in
@@ -81,11 +84,13 @@ final class DogEarUITests: XCTestCase {
         #endif
         tap(row("list:All notes", label: "All notes", timeout: 15))
         tap(note("Diffraction limit"))
-        waitForEditor()
+        waitForEditor(settle: 12)
         shot("note")
         #if os(iOS)
+        // The app follows the system into dark mode.
         XCUIDevice.shared.appearance = .dark
-        sleep(3)
+        XCTAssertTrue(waitForDarkScreen(timeout: 20), "The app didn't turn dark with the system")
+        sleep(2)
         shot("dark")
         #endif
     }
@@ -188,9 +193,13 @@ final class DogEarUITests: XCTestCase {
     }
 
     /// Text on screen that starts with this, in any case (headers can be shown in capitals). A Mac
-    /// gives a text's words as its value, an iPhone as its label.
+    /// gives a text's words as its value, an iPhone as its label (only texts are asked: see words()).
     private func text(startingWith prefix: String) -> XCUIElement {
-        app.staticTexts.matching(NSPredicate(format: "label BEGINSWITH[c] %@ OR value BEGINSWITH[c] %@", prefix, prefix)).firstMatch
+        #if os(macOS)
+        return app.staticTexts.matching(NSPredicate(format: "value BEGINSWITH[c] %@ OR label BEGINSWITH[c] %@", prefix, prefix)).firstMatch
+        #else
+        return app.staticTexts.matching(NSPredicate(format: "label BEGINSWITH[c] %@", prefix)).firstMatch
+        #endif
     }
 
     /// This device's row in "Where you're signed in".
@@ -225,7 +234,7 @@ final class DogEarUITests: XCTestCase {
             if visible(byId, inSidebar: inSidebar) { return byId }
             if let label {
                 for list in lists(inSidebar: inSidebar) {
-                    let e = list.descendants(matching: .any).matching(NSPredicate(format: "label BEGINSWITH %@ OR value BEGINSWITH %@", label, label)).firstMatch
+                    let e = words(startingWith: label, in: list)
                     if visible(e, inSidebar: inSidebar) { return e }
                 }
             }
@@ -275,6 +284,18 @@ final class DogEarUITests: XCTestCase {
         if sidebar.exists {
             if attempt < 4 { sidebar.swipeUp() } else { sidebar.swipeDown() }
         }
+        #endif
+    }
+
+    /// The first thing in these lists whose words start with this. An iPhone gives an element's
+    /// words as its label; a Mac gives a text's words as its value, and only texts are asked (other
+    /// things have numbers for values, a checkbox's or a disclosure triangle's, and asking whether a
+    /// number starts with some words stops the Mac app answering the test at all).
+    private func words(startingWith prefix: String, in list: XCUIElementQuery) -> XCUIElement {
+        #if os(macOS)
+        return list.descendants(matching: .staticText).matching(NSPredicate(format: "value BEGINSWITH %@ OR label BEGINSWITH %@", prefix, prefix)).firstMatch
+        #else
+        return list.descendants(matching: .any).matching(NSPredicate(format: "label BEGINSWITH %@", prefix)).firstMatch
         #endif
     }
 
@@ -339,19 +360,39 @@ final class DogEarUITests: XCTestCase {
 
     /// The note editor page is there and has had time to draw the note. (Nothing inside the page
     /// is looked up: with formulas it has thousands of elements, and that takes minutes.)
-    private func waitForEditor() {
+    private func waitForEditor(settle: UInt32 = 6) {
         expect(app.webViews.firstMatch, timeout: 20, "No note editor")
-        sleep(6)
+        sleep(settle)
     }
+
+    #if os(iOS)
+    /// Waits for the screen to be mostly dark (after the system turned to dark mode).
+    private func waitForDarkScreen(timeout: TimeInterval) -> Bool {
+        let deadline = Date().addingTimeInterval(timeout)
+        repeat {
+            if brightness(of: XCUIScreen.main.screenshot().image) < 0.4 { return true }
+            sleep(1)
+        } while Date() < deadline
+        return false
+    }
+
+    /// How light a picture is on average, from 0 (black) to 1 (white).
+    private func brightness(of image: UIImage) -> Double {
+        guard let cg = image.cgImage else { return 1 }
+        let side = 24
+        var pixels = [UInt8](repeating: 0, count: side * side * 4)
+        guard let ctx = CGContext(data: &pixels, width: side, height: side, bitsPerComponent: 8, bytesPerRow: side * 4,
+                                  space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue) else { return 1 }
+        ctx.draw(cg, in: CGRect(x: 0, y: 0, width: side, height: side))
+        var sum = 0
+        for i in stride(from: 0, to: pixels.count, by: 4) { sum += Int(pixels[i]) + Int(pixels[i + 1]) + Int(pixels[i + 2]) }
+        return Double(sum) / Double(side * side * 3 * 255)
+    }
+    #endif
 
     /// What the screen showed when something wasn't there (CI keeps it on the ci-apple-failure branch).
     private func failureShot(_ what: String) {
-        #if os(iOS)
-        let image = XCUIScreen.main.screenshot()
-        #else
-        let image = app.windows.firstMatch.exists ? app.windows.firstMatch.screenshot() : XCUIScreen.main.screenshot()
-        #endif
-        let a = XCTAttachment(screenshot: image)
+        let a = screenAttachment()
         a.name = "failure-\(platform)-\(slug(what))"
         a.lifetime = .keepAlways
         add(a)
@@ -372,17 +413,35 @@ final class DogEarUITests: XCTestCase {
     }
 
     private func shot(_ name: String) {
-        #if os(iOS)
-        let prefix = isPhone ? "iphone" : "ipad"
-        let image = XCUIScreen.main.screenshot()
-        #else
-        let prefix = "mac"
-        let image = app.windows.firstMatch.screenshot()
-        #endif
-        let a = XCTAttachment(screenshot: image)
-        a.name = "\(prefix)-\(name)"
+        let a = screenAttachment()
+        a.name = "\(platform)-\(name)"
         a.lifetime = .keepAlways
         add(a)
+    }
+
+    /// The screen; on a Mac, the app's front window as it is on screen. (A Mac window's own
+    /// screenshot comes out shifted, cutting off the sidebar; cut out of the whole screen, it doesn't.)
+    private func screenAttachment() -> XCTAttachment {
+        let screen = XCUIScreen.main.screenshot()
+        #if os(macOS)
+        let window = app.windows.firstMatch
+        guard window.exists,
+              let full = screen.image.cgImage(forProposedRect: nil, context: nil, hints: nil),
+              let display = NSScreen.main?.frame, display.width > 0 else {
+            return XCTAttachment(screenshot: screen)
+        }
+        let scale = CGFloat(full.width) / display.width
+        let f = window.frame.intersection(CGRect(origin: .zero, size: display.size))
+        let pixels = CGRect(x: f.minX * scale, y: f.minY * scale, width: f.width * scale, height: f.height * scale).integral
+        guard !f.isEmpty,
+              let cropped = full.cropping(to: pixels),
+              let png = NSBitmapImageRep(cgImage: cropped).representation(using: .png, properties: [:]) else {
+            return XCTAttachment(screenshot: screen)
+        }
+        return XCTAttachment(uniformTypeIdentifier: "public.png", name: nil, payload: png, userInfo: nil)
+        #else
+        return XCTAttachment(screenshot: screen)
+        #endif
     }
 
     // MARK: - The server, directly

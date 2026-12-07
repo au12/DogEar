@@ -51,6 +51,46 @@ private final class WeakHandler: NSObject, WKScriptMessageHandler {
     }
 }
 
+/// One editor page started ahead of time, so opening a note doesn't wait for a page to start
+/// (a new page takes a moment to load; switching notes shouldn't). Each note gets its own page,
+/// which goes when the note is left; the next one is started once the note on screen has settled.
+@MainActor
+enum EditorPool {
+    private static var spare: EditorController?
+    private static var observing = false
+
+    /// A page for a note: the one started ahead if there is one, else a new one.
+    static func take(api: API) -> EditorController {
+        let page = spare ?? EditorController(api: api)
+        spare = nil
+        Task {
+            try? await Task.sleep(nanoseconds: 2_000_000_000)
+            warm(api: api)
+        }
+        return page
+    }
+
+    /// Starts the next page, if there isn't one waiting.
+    static func warm(api: API) {
+        guard spare == nil else { return }
+        spare = EditorController(api: api)
+        #if os(iOS)
+        if !observing {
+            observing = true
+            // Short of memory: a page nobody's using is the first thing to let go.
+            NotificationCenter.default.addObserver(forName: UIApplication.didReceiveMemoryWarningNotification, object: nil, queue: .main) { _ in
+                MainActor.assumeIsolated { drain() }
+            }
+        }
+        #endif
+    }
+
+    static func drain() {
+        spare?.destroy()
+        spare = nil
+    }
+}
+
 /// The web view that holds the note editor, and everything it needs from the app: the page
 /// itself (from the app bundle), pictures (fetched with the session and kept for offline), and the
 /// live-editing connection (opened here, with the session and the server's own origin).
