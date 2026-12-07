@@ -380,20 +380,12 @@ struct NoteView: View {
         s.openExternal = { url in open(url) }
         s.makeConfig = { config() }
         session = s
-        let repo = self.repo
-        let id = self.id
-        repo.onNoteOnServer = { [weak s] nid in
-            guard nid == id, let s else { return }
-            AppLog.info("note \(id): on the server now, going live")
-            s.call("goLive", .string(id), .string(repo.api.origin), .str(repo.api.csrf))
-        }
         Task { await s.open() }
         if isNew && title.isEmpty { titleFocused = true }
     }
 
     private func stop() {
         commitTitle()
-        repo.onNoteOnServer = nil
         session?.close()
         session = nil
     }

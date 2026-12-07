@@ -34,8 +34,8 @@ for t in json.load(sys.stdin).get("testNodes", []):
   done
   for f in server-*.log; do
     [ -f "$f" ] || continue
-    echo "::group::Server log $f (requests)"
-    grep -v healthz "$f" | grep -E '"url"|statusCode|"msg"' | tail -n 300 | cut -c1-400
+    echo "::group::Server log $f"
+    tail -n 80 "$f" | cut -c1-400
     echo "::endgroup::"
   done
 fi

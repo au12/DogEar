@@ -41,6 +41,8 @@ final class AppModel {
             store = try! Store(directory: dir)
         }
         repo = Repo(prefs: prefs, store: store, api: api)
+        let r = repo
+        repo.onNoteOnServer = { id in NoteSession.noteOnServer(id, repo: r) }
         #if os(iOS)
         repo.scheduleBackgroundSync = { BackgroundSync.schedule() }
         #endif

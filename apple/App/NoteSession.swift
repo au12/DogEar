@@ -43,6 +43,22 @@ final class NoteSession {
         controller.onEvent = { [weak self] e in self?.handle(e) }
     }
 
+    /// The open session for each note, so a note made on this device can start editing live as
+    /// soon as the server has it (whichever view is showing it by then).
+    private final class Weak {
+        weak var session: NoteSession?
+        init(_ s: NoteSession) { session = s }
+    }
+
+    private static var openSessions: [String: Weak] = [:]
+
+    /// The server has a note that was made here: if it's open, edit it live from now on.
+    static func noteOnServer(_ id: String, repo: Repo) {
+        guard let s = openSessions[id]?.session, !s.closed else { return }
+        AppLog.info("note \(id): on the server now, going live")
+        s.call("goLive", .string(id), .string(repo.api.origin), .str(repo.api.csrf))
+    }
+
     func call(_ fn: String, _ args: JSONValue...) {
         guard !closed else { return }
         controller.call(fn, args: args)
@@ -51,6 +67,7 @@ final class NoteSession {
     /// Opens the note in the page: from the device's copy, fetched first if it isn't here yet.
     func open() async {
         repo.openNoteId = id
+        NoteSession.openSessions[id] = Weak(self)
         guard let n = repo.notes[id] else {
             missing = "This note isn't here any more. It may have been moved to the trash, or its notebook isn't shared with you now."
             return
@@ -80,6 +97,7 @@ final class NoteSession {
         controller.call("close")
         closed = true
         if repo.openNoteId == id { repo.openNoteId = nil }
+        if NoteSession.openSessions[id]?.session === self { NoteSession.openSessions[id] = nil }
         let c = controller
         let r = repo
         Task {
