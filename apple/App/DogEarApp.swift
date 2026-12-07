@@ -36,11 +36,6 @@ struct DogEarApp: App {
         }
         #if os(macOS)
         .defaultSize(width: 1180, height: 760)
-        // No bigger than the screen (a small display, or one set to larger text, is narrower).
-        .defaultWindowPlacement { _, context in
-            let visible = context.defaultDisplay.visibleRect
-            return WindowPlacement(size: CGSize(width: min(1180, visible.width), height: min(760, visible.height)))
-        }
         .commands { DogEarCommands(model: model) }
         #endif
 

@@ -18,9 +18,6 @@ final class DogEarUITests: XCTestCase {
         continueAfterFailure = false
         app = XCUIApplication()
         app.launchArguments = ["-ui-testing"]
-        #if os(macOS)
-        app.launchArguments += ["-ApplePersistenceIgnoreState", "YES"]  // a new window each time, not the last one's place
-        #endif
         #if os(iOS)
         if UIDevice.current.userInterfaceIdiom == .pad { XCUIDevice.shared.orientation = .landscapeLeft }
         #endif
