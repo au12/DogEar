@@ -247,14 +247,15 @@ final class DogEarUITests: XCTestCase {
     }
 
     /// On screen. A Mac reports a sidebar row scrolled out of view as hittable, so there it must
-    /// also be inside the sidebar's visible part (an iPhone or iPad doesn't keep such rows at all).
+    /// also be inside the sidebar's visible part, which is the frame a Mac gives the sidebar's
+    /// outline (an iPhone or iPad doesn't keep rows out of view at all).
     private func visible(_ e: XCUIElement, inSidebar: Bool) -> Bool {
         guard e.exists, e.isHittable else { return false }
         let f = e.frame
         guard f.width > 1, f.height > 1 else { return false }
         #if os(macOS)
         if inSidebar {
-            let sidebar = app.scrollViews.containing(.outline, identifier: nil).firstMatch
+            let sidebar = app.outlines.firstMatch
             return !sidebar.exists || sidebar.frame.contains(CGPoint(x: f.midX, y: f.midY))
         }
         #endif

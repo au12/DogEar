@@ -274,8 +274,10 @@ jobs:
           set -o pipefail
           sudo automationmodetool enable-automationmode-without-authentication || true
           nohup log stream --style compact --predicate 'subsystem == "io.github.au12.dogear"' > "$RUNNER_TEMP/app-mac.log" 2>&1 &
+          # A test that fails is run once more: a Mac or simulator now and then stops answering the
+          # test's questions about the screen for a minute ("Timed out while evaluating UI query").
           xcodebuild test -project DogEar.xcodeproj -scheme DogEar-macOS -destination "platform=macOS" \
-            -resultBundlePath "$RUNNER_TEMP/mac.xcresult" \
+            -resultBundlePath "$RUNNER_TEMP/mac.xcresult" -retry-tests-on-failure -test-iterations 2 \
             CODE_SIGN_IDENTITY=- CODE_SIGN_STYLE=Manual DEVELOPMENT_TEAM= MARKETING_VERSION="$VERSION" \
             2>&1 | tee "$RUNNER_TEMP/xcodebuild-mac.log" | grep -iE "error:|test case|test suite|executed|UITEST|\*\* " || true
           grep -q "\*\* TEST SUCCEEDED \*\*" "$RUNNER_TEMP/xcodebuild-mac.log" || { grep -E "error" "$RUNNER_TEMP/xcodebuild-mac.log" | head -100; exit 1; }
@@ -378,7 +380,7 @@ jobs:
             xcrun simctl spawn "$UDID" log stream --style compact --predicate 'subsystem == "io.github.au12.dogear"' > "$RUNNER_TEMP/app-${{ matrix.device }}.log" 2>&1
           ) &
           xcodebuild test -project DogEar.xcodeproj -scheme DogEar-iOS -destination "id=$UDID" \
-            -resultBundlePath "$RUNNER_TEMP/ios.xcresult" \
+            -resultBundlePath "$RUNNER_TEMP/ios.xcresult" -retry-tests-on-failure -test-iterations 2 \
             CODE_SIGNING_ALLOWED=NO MARKETING_VERSION="$VERSION" \
             2>&1 | tee "$RUNNER_TEMP/xcodebuild-ios.log" | grep -iE "error:|test case|test suite|executed|UITEST|\*\* " || true
           grep -q "\*\* TEST SUCCEEDED \*\*" "$RUNNER_TEMP/xcodebuild-ios.log" || { grep -E -A6 "error" "$RUNNER_TEMP/xcodebuild-ios.log" | head -150; exit 1; }
