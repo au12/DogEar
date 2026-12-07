@@ -28,7 +28,10 @@ final class DogEarUITests: XCTestCase {
         app.terminate()
     }
 
-    func testSignInReadWriteAndSync() throws {
+    // The tests run in name order. This one goes first: a Mac remembers the window's size from one
+    // launch to the next, and on CI's small screen only the first launch's window fits (this test
+    // takes the screenshots for the README).
+    func test1SignInReadWriteAndSync() throws {
         signIn(shoot: true)
 
         // The demo notes arrive.
@@ -100,7 +103,7 @@ final class DogEarUITests: XCTestCase {
     /// The rest of the app opens and shows what it should: settings, sign-in and security, people
     /// and security, the trash, a note's history, sharing a notebook, and (iPhone and iPad) the
     /// dark theme.
-    func testSettingsPeopleTrashHistoryAndSharing() throws {
+    func test2SettingsPeopleTrashHistoryAndSharing() throws {
         signIn()
         _ = note("Groceries", timeout: 60)
         #if os(iOS)

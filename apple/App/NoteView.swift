@@ -173,7 +173,7 @@ struct NoteView: View {
 
     private var exportText: String { repo.currentText(id) }
     private var exportName: String { "\(note?.title ?? "Note").md" }
-    private var backlinksKey: String { "\(note?.rev ?? 0)|\(note?.title ?? "")|\(repo.sync.reachable)" }
+    private var backlinksKey: String { "\(session.map { ObjectIdentifier($0).hashValue } ?? 0)|\(note?.rev ?? 0)|\(note?.title ?? "")|\(repo.sync.reachable)" }
     private var trashQuestion: String { "Move “\(note?.title ?? "")” to the trash?" }
     private var trashDetail: String { "You can get it back from the trash for \(repo.trashDays) days." }
     private var createQuestion: String { "Create “\(session?.askCreate ?? "")”?" }
@@ -457,7 +457,7 @@ struct NoteView: View {
     private func loadBacklinks() async {
         guard let n = note, !n.local, repo.sync.reachable, let s = session else { return }
         guard let list = try? await repo.backlinks(id) else { return }
-        s.call("setBacklinks", .array(list.map { .object(["id": .string($0.id), "title": .string($0.title), "excerpt": .string($0.excerpt)]) }))
+        s.call("setBacklinks", .array(list.map { .object(["id": .string($0.id), "title": .string($0.title), "excerpt": .string($0.excerpt)]) }), .string(id))
     }
 }
 

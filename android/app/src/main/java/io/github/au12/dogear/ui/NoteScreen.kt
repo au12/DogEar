@@ -307,7 +307,7 @@ fun NoteScreen(repo: Repo, nav: Nav, id: String, focusBody: Boolean, initialText
     LaunchedEffect(id, note?.rev, note?.title, sync.reachable) {
         if (note == null || note.local || !sync.reachable) return@LaunchedEffect
         val list = runCatching { repo.backlinks(id) }.getOrNull() ?: return@LaunchedEffect
-        bridge.call("setBacklinks", JsonArray(list.map { b -> buildJsonObject { put("id", b.id); put("title", b.title); put("excerpt", b.excerpt) } }))
+        bridge.call("setBacklinks", JsonArray(list.map { b -> buildJsonObject { put("id", b.id); put("title", b.title); put("excerpt", b.excerpt) } }), JsonPrimitive(id))
     }
 
     // A note made here reached the server: edit it live from now on.

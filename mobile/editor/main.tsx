@@ -98,7 +98,10 @@ let previewing: Reader | null = null;
 const mount = document.getElementById('note')!;
 const kindSignal = signal<Kind>('rich');
 const toolbarMode = signal<'phone' | 'none'>('phone');
-const backlinks = signal<Array<{ id: string; title: string; excerpt?: string }>>([]);
+type Backlink = { id: string; title: string; excerpt?: string };
+const backlinks = signal<Backlink[]>([]);
+/** Backlinks that arrived for a note before it was opened here, shown once it is. */
+let pendingBacklinks: { id: string; list: Backlink[] } | null = null;
 
 // ---------------------------------------------------------------- formulas
 
@@ -429,6 +432,8 @@ function close(): void {
 
 function open(cfg: OpenConfig): void {
   close();
+  if (pendingBacklinks?.id === cfg.id) backlinks.value = pendingBacklinks.list;
+  pendingBacklinks = null;
   applyLook(cfg);
   toolbarMode.value = cfg.toolbar ?? 'phone';
   document.documentElement.dataset.toolbar = toolbarMode.value;
@@ -493,6 +498,7 @@ function open(cfg: OpenConfig): void {
 /** Shows text that isn't a live note (a note in the trash), as a page. */
 function preview(cfg: PreviewConfig): void {
   close();
+  pendingBacklinks = null;
   applyLook(cfg);
   readOnly.value = true;
   document.documentElement.dataset.mode = 'read';
@@ -696,9 +702,15 @@ const api = {
   setNotes: (titles: string[]) => {
     noteTitles.value = titles;
   },
-  /** Notes that link here, shown under the note. */
-  setBacklinks: (list: Array<{ id: string; title: string; excerpt?: string }>) => {
-    backlinks.value = Array.isArray(list) ? list : [];
+  /** Notes that link here, shown under the note. `id` is the note they're for: they can arrive
+   * before that note is open here, and are kept until it is. */
+  setBacklinks: (list: Backlink[], id?: string | null) => {
+    const items = Array.isArray(list) ? list : [];
+    if (id && current?.id !== id) {
+      pendingBacklinks = { id, list: items };
+      return;
+    }
+    backlinks.value = items;
   },
   /** The app is online again: connect if we should be. */
   reconnect: () => {
