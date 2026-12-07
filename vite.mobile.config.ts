@@ -2,8 +2,10 @@ import { defineConfig } from 'vite';
 import preact from '@preact/preset-vite';
 
 /**
- * The note editor that runs inside the Android app's WebView. Built into the app's assets;
- * `npm run dev:mobile` serves it in a browser against a DogEar server on :3643.
+ * The note editor that runs inside the Android app's WebView (and the iPhone, iPad and Mac
+ * apps' web view: `npm run build:apple` builds it into apple/Resources/editor). Built into the
+ * Android app's assets; `npm run dev:mobile` serves it in a browser against a DogEar server
+ * on :3643.
  */
 export default defineConfig({
   root: 'mobile/editor',

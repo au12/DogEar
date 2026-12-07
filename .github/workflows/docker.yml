@@ -1,9 +1,10 @@
 name: Build and publish
 
-# Every push to main publishes :latest and builds the Android app. A release is cut
-# by changing the number in the VERSION file: the first push whose version has no
-# git tag yet also publishes the versioned image tags and creates the GitHub release
-# and tag, with the Android app (DogEar-<version>.apk) attached.
+# Every push to main publishes :latest and builds the Android, iPhone/iPad and Mac apps. A
+# release is cut by changing the number in the VERSION file: the first push whose version has
+# no git tag yet also publishes the versioned image tags and creates the GitHub release and
+# tag, with the apps attached (DogEar-<version>.apk, DogEar-<version>.ipa and
+# DogEar-<version>-mac.zip).
 on:
   push:
     branches: [main]
@@ -219,8 +220,147 @@ jobs:
             android/app/build/reports/androidTests/
           retention-days: 14
 
+  # The iPhone, iPad and Mac apps: the data layer's tests against a real server, then the apps
+  # on iPhone and iPad simulators and on the Mac against a server with the demo notes (sign in,
+  # read, write, check the server got it, screenshots), then the builds that go in releases.
+  apple:
+    needs: test
+    runs-on: macos-26
+    timeout-minutes: 75
+    env:
+      VERSION: ${{ needs.test.outputs.version }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - name: Build the server and the note editor
+        run: |
+          npm ci --no-audit --no-fund
+          npm run build
+          npm run build:apple
+      - name: Start two servers with the demo notes (one for the apps, one for the data layer's tests)
+        run: |
+          for port in 3643 3644; do
+            mkdir -p "ci-$port/config" "ci-$port/notes"
+            sh scripts/demo-notes.sh "ci-$port/notes"
+            PORT=$port DOGEAR_CONFIG="$PWD/ci-$port/config" DOGEAR_NOTES="$PWD/ci-$port/notes" DOGEAR_ADMIN_USER=alex DOGEAR_ADMIN_PASSWORD=correct-horse-battery \
+              nohup node server/dist/index.js > "server-$port.log" 2>&1 &
+          done
+          for port in 3643 3644; do
+            for i in $(seq 1 60); do curl -sf "http://localhost:$port/healthz" > /dev/null && break; sleep 1; done
+            curl -sf "http://localhost:$port/healthz"
+          done
+      - name: Xcode
+        run: |
+          xcodebuild -version
+          xcrun simctl list runtimes
+      - name: Test the data layer (DogEarKit)
+        working-directory: apple/DogEarKit
+        env:
+          DOGEAR_TEST_SERVER: http://localhost:3644
+        run: swift test 2>&1 | tee "$RUNNER_TEMP/dogearkit-tests.log"
+      - name: Generate the Xcode project
+        working-directory: apple
+        run: |
+          brew install xcodegen
+          xcodegen generate
+      - name: Pick the simulators
+        id: sim
+        run: |
+          python3 apple/scripts/pick-simulators.py | tee -a "$GITHUB_OUTPUT"
+      - name: Build the Mac app and test it
+        working-directory: apple
+        env:
+          TEST_RUNNER_DOGEAR_SERVER: http://localhost:3643
+        run: |
+          set -o pipefail
+          sudo automationmodetool enable-automationmode-without-authentication || true
+          xcodebuild test -project DogEar.xcodeproj -scheme DogEar-macOS -destination "platform=macOS" \
+            -resultBundlePath "$RUNNER_TEMP/mac.xcresult" \
+            CODE_SIGN_IDENTITY=- CODE_SIGN_STYLE=Manual DEVELOPMENT_TEAM= MARKETING_VERSION="$VERSION" \
+            2>&1 | tee "$RUNNER_TEMP/xcodebuild-mac.log" | grep -E "error:|warning: unre|Test Case|Executed|\*\* " || true
+          grep -q "\*\* TEST SUCCEEDED \*\*" "$RUNNER_TEMP/xcodebuild-mac.log" || { grep -E "error" "$RUNNER_TEMP/xcodebuild-mac.log" | head -100; exit 1; }
+      - name: Build the iPhone and iPad app and test it on ${{ steps.sim.outputs.names }}
+        # Also when the Mac step failed, so one run shows what's wrong on both.
+        if: ${{ !cancelled() && steps.sim.outcome == 'success' }}
+        working-directory: apple
+        env:
+          TEST_RUNNER_DOGEAR_SERVER: http://localhost:3643
+        run: |
+          set -o pipefail
+          xcodebuild test -project DogEar.xcodeproj -scheme DogEar-iOS \
+            -destination "id=${{ steps.sim.outputs.iphone }}" -destination "id=${{ steps.sim.outputs.ipad }}" \
+            -resultBundlePath "$RUNNER_TEMP/ios.xcresult" \
+            CODE_SIGNING_ALLOWED=NO MARKETING_VERSION="$VERSION" \
+            2>&1 | tee "$RUNNER_TEMP/xcodebuild-ios.log" | grep -E "error:|Test Case|Executed|\*\* " || true
+          grep -q "\*\* TEST SUCCEEDED \*\*" "$RUNNER_TEMP/xcodebuild-ios.log" || { grep -E "error" "$RUNNER_TEMP/xcodebuild-ios.log" | head -100; exit 1; }
+      - name: Collect the screenshots
+        if: always()
+        run: |
+          for r in ios mac; do
+            if [ -d "$RUNNER_TEMP/$r.xcresult" ]; then
+              xcrun xcresulttool export attachments --path "$RUNNER_TEMP/$r.xcresult" --output-path "$RUNNER_TEMP/attachments-$r" \
+                && python3 apple/scripts/export-screenshots.py "$RUNNER_TEMP/attachments-$r" shots-apple || true
+            fi
+          done
+      - name: Build the apps for release
+        working-directory: apple
+        run: |
+          set -o pipefail
+          build="${{ github.run_number }}"
+          # iPhone and iPad: unsigned. Sideloading tools (AltStore, Sideloadly) sign it with your Apple ID.
+          xcodebuild archive -project DogEar.xcodeproj -scheme DogEar-iOS -destination generic/platform=iOS \
+            -archivePath "$RUNNER_TEMP/DogEar-iOS.xcarchive" CODE_SIGNING_ALLOWED=NO \
+            MARKETING_VERSION="$VERSION" CURRENT_PROJECT_VERSION="$build" -quiet
+          mkdir -p "$RUNNER_TEMP/ipa/Payload"
+          cp -R "$RUNNER_TEMP/DogEar-iOS.xcarchive/Products/Applications/DogEar.app" "$RUNNER_TEMP/ipa/Payload/"
+          (cd "$RUNNER_TEMP/ipa" && zip -qry "$GITHUB_WORKSPACE/DogEar-$VERSION.ipa" Payload)
+          # Mac: a universal app, signed to run locally (not notarized).
+          xcodebuild archive -project DogEar.xcodeproj -scheme DogEar-macOS -destination generic/platform=macOS \
+            -archivePath "$RUNNER_TEMP/DogEar-macOS.xcarchive" CODE_SIGN_IDENTITY=- CODE_SIGN_STYLE=Manual DEVELOPMENT_TEAM= \
+            MARKETING_VERSION="$VERSION" CURRENT_PROJECT_VERSION="$build" -quiet
+          app="$RUNNER_TEMP/DogEar-macOS.xcarchive/Products/Applications/DogEar.app"
+          codesign --verify --deep --strict "$app"
+          lipo -archs "$app/Contents/MacOS/DogEar"
+          ditto -c -k --sequesterRsrc --keepParent "$app" "$GITHUB_WORKSPACE/DogEar-$VERSION-mac.zip"
+          ls -la "$GITHUB_WORKSPACE"/DogEar-*
+      - uses: actions/upload-artifact@v4
+        with:
+          name: apple-apps
+          path: |
+            DogEar-*.ipa
+            DogEar-*-mac.zip
+          retention-days: 30
+      - name: Publish the screenshots (branch "screenshots-apple", used by the README)
+        if: github.ref == 'refs/heads/main' && github.event_name == 'push' && hashFiles('shots-apple/*.png') != ''
+        run: |
+          cd shots-apple
+          git init -q -b screenshots-apple
+          git config user.name "github-actions[bot]"
+          git config user.email "41898499+github-actions[bot]@users.noreply.github.com"
+          git add *.png
+          git commit -qm "Screenshots of the iPhone, iPad and Mac apps at ${GITHUB_SHA::7}"
+          git push -qf "https://x-access-token:${{ secrets.GITHUB_TOKEN }}@github.com/${GITHUB_REPOSITORY}.git" screenshots-apple
+      - if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: apple-logs
+          path: |
+            server-*.log
+            shots-apple/
+            ${{ runner.temp }}/*.log
+          retention-days: 14
+      - if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: apple-test-results
+          path: ${{ runner.temp }}/*.xcresult
+          retention-days: 7
+
   release:
-    needs: [test, image, android]
+    needs: [test, image, android, apple]
     if: needs.test.outputs.release == 'true'
     runs-on: ubuntu-latest
     steps:
@@ -228,6 +368,9 @@ jobs:
       - uses: actions/download-artifact@v4
         with:
           name: android-apk
+      - uses: actions/download-artifact@v4
+        with:
+          name: apple-apps
       - name: Release notes
         run: |
           cp docs/release-notes.md "$RUNNER_TEMP/notes.md"
@@ -241,4 +384,7 @@ jobs:
           name: DogEar ${{ needs.test.outputs.version }}
           generate_release_notes: true
           body_path: ${{ runner.temp }}/notes.md
-          files: DogEar-*.apk
+          files: |
+            DogEar-*.apk
+            DogEar-*.ipa
+            DogEar-*-mac.zip

@@ -82,6 +82,7 @@
     "build:web": "vite build",
     "build:server": "esbuild server/src/index.ts --bundle --platform=node --format=esm --target=node22 --packages=external --sourcemap --outfile=server/dist/index.js",
     "build:mobile": "vite build -c vite.mobile.config.ts",
+    "build:apple": "vite build -c vite.mobile.config.ts --outDir ../../apple/Resources/editor",
     "start": "node --enable-source-maps server/dist/index.js",
     "test": "vitest run",
     "typecheck": "tsc -p server/tsconfig.json && tsc -p web/tsconfig.json && tsc -p web/tsconfig.test.json && tsc -p mobile/tsconfig.json"

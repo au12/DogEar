@@ -166,8 +166,17 @@ $$ { 47 \over 0.79 \sqrt{102} } = 5.89 $$
 Actual DLA of GFX 100S = f / ?
 MD
 
-# Spread the dates out so the lists look lived in (GNU touch).
-age() { touch -d "$1" "$2"; }
+# Spread the dates out so the lists look lived in (GNU touch, or BSD touch on a Mac).
+age() {
+  touch -d "$1" "$2" 2>/dev/null && return
+  n="${1%% *}"
+  case "$1" in
+    *minute*) shift_by="-v-${n}M" ;;
+    *hour*) shift_by="-v-${n}H" ;;
+    *) shift_by="-v-${n}d" ;;
+  esac
+  touch -t "$(date "$shift_by" +%Y%m%d%H%M.%S)" "$2"
+}
 age "40 minutes ago" "$A/Photography/Diffraction limit.md"
 age "3 hours ago" "$A/Household/Groceries.md"
 age "5 hours ago" "$A/Household/Weekend plans.md"

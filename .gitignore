@@ -7,3 +7,12 @@ coverage/
 *.db-shm
 *.db-wal
 .DS_Store
+
+# Apple apps: the generated Xcode project, the editor bundle (npm run build:apple), builds
+apple/DogEar.xcodeproj/
+apple/Resources/editor/
+apple/DogEarKit/.build/
+apple/DogEarKit/.swiftpm/
+apple/build/
+*.xcresult
+xcuserdata/

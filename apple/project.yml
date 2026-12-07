@@ -1,0 +1,112 @@
+# The Xcode project for the iPhone, iPad and Mac apps, generated with XcodeGen:
+#   brew install xcodegen && xcodegen generate
+# (run in this folder; the generated DogEar.xcodeproj isn't kept in git).
+name: DogEar
+options:
+  bundleIdPrefix: io.github.au12
+  deploymentTarget:
+    iOS: "18.0"
+    macOS: "15.0"
+  createIntermediateGroups: true
+  developmentLanguage: en
+  groupSortPosition: top
+
+settings:
+  base:
+    MARKETING_VERSION: "1.3.0"
+    CURRENT_PROJECT_VERSION: "1"
+    SWIFT_VERSION: "5.0"
+    SWIFT_STRICT_CONCURRENCY: minimal
+    CODE_SIGN_STYLE: Automatic
+    DEVELOPMENT_TEAM: ""
+    ENABLE_USER_SCRIPT_SANDBOXING: NO
+    ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
+    ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME: AccentColor
+    LOCALIZATION_PREFERS_STRING_CATALOGS: NO
+    DEAD_CODE_STRIPPING: YES
+
+packages:
+  DogEarKit:
+    path: DogEarKit
+
+targetTemplates:
+  App:
+    type: application
+    sources:
+      - path: App
+      - path: Resources/Assets.xcassets
+      # The note editor page, built from mobile/editor with `npm run build:apple`.
+      - path: Resources/editor
+        type: folder
+        buildPhase: resources
+        optional: true
+    dependencies:
+      - package: DogEarKit
+        product: DogEarKit
+    preBuildScripts:
+      - name: Check that the note editor is built
+        basedOnDependencyAnalysis: false
+        script: |
+          if [ ! -f "${SRCROOT}/Resources/editor/index.html" ]; then
+            echo "error: The note editor isn't built yet. In the repository's top folder, run: npm ci && npm run build:apple"
+            exit 1
+          fi
+
+targets:
+  DogEar-iOS:
+    templates: [App]
+    platform: iOS
+    settings:
+      base:
+        PRODUCT_NAME: DogEar
+        PRODUCT_BUNDLE_IDENTIFIER: io.github.au12.dogear
+        INFOPLIST_FILE: iOS/Info.plist
+        TARGETED_DEVICE_FAMILY: "1,2"
+        SUPPORTS_MACCATALYST: NO
+        SUPPORTS_MAC_DESIGNED_FOR_IPHONE_IPAD: NO
+        SUPPORTS_XR_DESIGNED_FOR_IPHONE_IPAD: NO
+    scheme:
+      testTargets:
+        - DogEar-iOS-UITests
+
+  DogEar-macOS:
+    templates: [App]
+    platform: macOS
+    settings:
+      base:
+        PRODUCT_NAME: DogEar
+        PRODUCT_BUNDLE_IDENTIFIER: io.github.au12.dogear
+        INFOPLIST_FILE: macOS/Info.plist
+        CODE_SIGN_ENTITLEMENTS: macOS/DogEar.entitlements
+        ENABLE_HARDENED_RUNTIME: YES
+        COMBINE_HIDPI_IMAGES: YES
+    scheme:
+      testTargets:
+        - DogEar-macOS-UITests
+
+  DogEar-iOS-UITests:
+    type: bundle.ui-testing
+    platform: iOS
+    sources:
+      - path: UITests
+    dependencies:
+      - target: DogEar-iOS
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: io.github.au12.dogear.uitests
+        GENERATE_INFOPLIST_FILE: YES
+        TEST_TARGET_NAME: DogEar-iOS
+        TARGETED_DEVICE_FAMILY: "1,2"
+
+  DogEar-macOS-UITests:
+    type: bundle.ui-testing
+    platform: macOS
+    sources:
+      - path: UITests
+    dependencies:
+      - target: DogEar-macOS
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: io.github.au12.dogear.uitests
+        GENERATE_INFOPLIST_FILE: YES
+        TEST_TARGET_NAME: DogEar-macOS
