@@ -277,23 +277,25 @@ final class DogEarUITests: XCTestCase {
         return true
     }
 
-    /// Scrolls the sidebar (the first list on screen) further down. A Mac's scroll direction depends
-    /// on a setting, so there it goes one way and then the other, further each time; a list that
-    /// can't move that way stays put, so one of the first two gets to the bottom.
+    /// Scrolls the sidebar (the first list on screen) to look for a row: one way and then the other,
+    /// further each time, so a row above or below what's showing turns up (a list that can't move
+    /// that way stays put). On a Mac, which way is which also depends on a setting.
     private func scrollSidebar(attempt: Int) {
+        let down = attempt % 2 == 0
         #if os(macOS)
         let sidebar = app.outlines.firstMatch
         let distance = CGFloat(600 * (attempt + 1))
-        if sidebar.exists { sidebar.scroll(byDeltaX: 0, deltaY: attempt % 2 == 0 ? -distance : distance) }
+        if sidebar.exists { sidebar.scroll(byDeltaX: 0, deltaY: down ? -distance : distance) }
         #else
         // An iPad's sidebar says what it is; an iPhone's is the only list on screen.
         let named = app.collectionViews["Sidebar"]
         let sidebar = named.exists ? named : app.collectionViews.firstMatch
-        if sidebar.exists {
-            // A drag, not a swipe: on an iPad held sideways a test's swipe doesn't scroll the sidebar.
-            let low = sidebar.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.8))
-            let high = sidebar.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.3))
-            if attempt < 4 {
+        guard sidebar.exists else { return }
+        // Drags, not swipes: on an iPad held sideways a test's swipe doesn't scroll the sidebar.
+        let low = sidebar.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.8))
+        let high = sidebar.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.3))
+        for _ in 0...attempt {
+            if down {
                 low.press(forDuration: 0.05, thenDragTo: high)
             } else {
                 high.press(forDuration: 0.05, thenDragTo: low)

@@ -15,6 +15,12 @@ permissions:
   contents: write
   packages: write
 
+# A newer push to the same branch replaces a run that's still going (Mac runners are scarce). A
+# release whose run is replaced is made by the next run, as its version has no tag yet.
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
 jobs:
   test:
     runs-on: ubuntu-latest
