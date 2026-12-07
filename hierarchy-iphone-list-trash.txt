@@ -1,0 +1,197 @@
+list:Trash: exists false, sidebar's clear area (top: 168.0, bottom: 805.6666666666666)
+
+Optional(Attributes: Application, 0x106d90000, pid: 8714, label: 'DogEar'
+Element subtree:
+ →Application, 0x106d90000, pid: 8714, label: 'DogEar'
+    Window (Main), 0x106d90780, {{0.0, 0.0}, {402.0, 874.0}}
+      Other, 0x106d90280, {{0.0, 0.0}, {402.0, 874.0}}
+        Other, 0x106d90140, {{0.0, 0.0}, {402.0, 874.0}}
+          Other, 0x106d903c0, {{0.0, 0.0}, {402.0, 874.0}}
+            Other, 0x106d90500, {{0.0, 0.0}, {402.0, 874.0}}
+              Other, 0x106d90640, {{0.0, 0.0}, {402.0, 874.0}}
+                Other, 0x106d908c0, {{0.0, 0.0}, {402.0, 874.0}}
+                  Other, 0x106d84780, {{0.0, 0.0}, {402.0, 874.0}}
+                    Other, 0x106d85680, {{0.0, 0.0}, {402.0, 874.0}}
+                      NavigationBar, 0x106d87ac0, {{0.0, 62.0}, {402.0, 106.0}}, identifier: 'DogEar'
+                        Other, 0x106d857c0, {{344.0, 66.0}, {38.0, 36.0}}, label: 'Account and settings'
+                          Other, 0x106d84f00, {{344.0, 66.0}, {38.0, 36.0}}
+                            Button, 0x106d85b80, {{344.0, 66.0}, {38.0, 36.0}}, label: 'Account and settings'
+                              Button, 0x106d85a40, {{344.0, 66.0}, {38.0, 36.0}}
+                                StaticText, 0x106d84b40, {{350.0, 71.0}, {26.0, 26.0}}, label: 'alex'
+                        StaticText, 0x106d85400, {{16.0, 119.7}, {116.3, 40.7}}, label: 'DogEar'
+                      Other, 0x106d87480, {{0.0, 0.0}, {402.0, 874.0}}
+                        Other, 0x106d875c0, {{0.0, 0.0}, {402.0, 874.0}}
+                          Other, 0x106d861c0, {{0.0, 0.0}, {402.0, 874.0}}
+                            Other, 0x106d85040, {{0.0, 0.0}, {402.0, 874.0}}
+                              CollectionView, 0x106d85180, {{0.0, 0.0}, {402.0, 874.0}}
+                                Other, 0x106d84dc0, {{-16.0, -1580.0}, {434.0, 1921.7}}
+                                Other, 0x106d85cc0, {{0.0, 0.0}, {402.0, 874.0}}
+                                Other, 0x106d84c80, {{0.0, 0.0}, {402.0, 874.0}}
+                                Cell, 0x106d85e00, {{16.0, 168.0}, {370.0, 52.0}}
+                                  Other, 0x106d85f40, {{16.0, 168.0}, {370.0, 52.0}}
+                                    Other, 0x106d86300, {{16.0, 168.0}, {370.0, 52.0}}
+                                  Other, 0x106d852c0, {{16.0, 168.0}, {370.0, 52.0}}
+                                    Other, 0x106d86080, {{16.0, 168.0}, {370.0, 52.0}}
+                                      Other, 0x106d85900, {{16.0, 168.0}, {370.0, 52.0}}
+                                        Button, 0x106d86440, {{16.0, 168.0}, {370.0, 52.0}}, identifier: 'list:All notes', label: 'All notes, 12 notes'
+                                          Image, 0x106d87c00, {{33.0, 181.0}, {22.3, 26.3}}, identifier: 'square.stack', label: 'square.stack'
+                                          StaticText, 0x106d87700, {{72.0, 183.8}, {65.7, 20.3}}, label: 'All notes'
+                                          StaticText, 0x106d87840, {{354.7, 186.8}, {15.3, 14.3}}, label: '12'
+                                Cell, 0x106d87980, {{16.0, 220.0}, {370.0, 52.0}}
+                                  Other, 0x106d84500, {{16.0, 220.0}, {370.0, 52.0}}
+                                    Other, 0x106d84000, {{16.0, 220.0}, {370.0, 52.0}}
+                                  Other, 0x106d84140, {{16.0, 220.0}, {370.0, 52.0}}
+                                    Other, 0x106d848c0, {{16.0, 220.0}, {370.0, 52.0}}
+                                      Other, 0x106d84280, {{16.0, 220.0}, {370.0, 52.0}}
+                                        Button, 0x106d843c0, {{16.0, 220.0}, {370.0, 52.0}}, identifier: 'list:Dog-ears', label: 'Dog-ears'
+                                          Image, 0x106d84640, {{37.0, 234.7}, {14.3, 22.7}}, identifier: 'bookmark', label: 'Bookmark'
+                                          StaticText, 0x106d86d00, {{37.0, 234.7}, {106.7, 22.7}}, label: 'Dog-ears'
+                                Other, 0x106d86940, {{72.0, 219.0}, {298.0, 1.0}}
+                                Cell, 0x106d86a80, {{16.0, 272.0}, {370.0, 52.0}}
+                                  Other, 0x106d86800, {{16.0, 272.0}, {370.0, 52.0}}
+                                    Other, 0x106da0b40, {{16.0, 272.0}, {370.0, 52.0}}
+                                  Other, 0x106da12c0, {{16.0, 272.0}, {370.0, 52.0}}
+                                    Other, 0x106da0a00, {{16.0, 272.0}, {370.0, 52.0}}
+                                      Other, 0x106da0640, {{16.0, 272.0}, {370.0, 52.0}}
+                                        Button, 0x106da08c0, {{16.0, 272.0}, {370.0, 52.0}}, identifier: 'list:Unfiled', label: 'Unfiled, 1 note'
+                                          Image, 0x106da03c0, {{31.3, 289.0}, {25.3, 18.0}}, identifier: 'tray', label: 'Inbox'
+                                          StaticText, 0x106da0500, {{72.0, 287.8}, {54.3, 20.3}}, label: 'Unfiled'
+                                          StaticText, 0x106da0780, {{362.3, 290.8}, {7.7, 14.3}}, label: '1'
+                                Other, 0x106da1180, {{72.0, 271.0}, {298.0, 1.0}}
+                                Other, 0x106da0140, {{-16.0, 341.7}, {434.0, 370.0}}
+                                Cell, 0x106da0280, {{16.0, 341.7}, {370.0, 40.3}}
+                                  Other, 0x106da0000, {{16.0, 341.7}, {370.0, 40.3}}
+                                  Other, 0x106da0dc0, {{16.0, 341.7}, {370.0, 40.3}}
+                                    Other, 0x106da0f00, {{16.0, 341.7}, {370.0, 40.3}}
+                                      Other, 0x106da1040, {{16.0, 341.7}, {370.0, 40.3}}
+                                        StaticText, 0x106da0c80, {{32.0, 351.7}, {86.7, 20.3}}, label: 'Notebooks'
+                                        Button, 0x10365fe80, {{344.0, 354.0}, {18.0, 16.0}}, identifier: 'plus', label: 'New notebook'
+                                Cell, 0x10365f980, {{16.0, 382.0}, {370.0, 52.0}}
+                                  Other, 0x10365f5c0, {{16.0, 382.0}, {370.0, 52.0}}
+                                    Other, 0x10365f700, {{16.0, 382.0}, {370.0, 52.0}}
+                                  Other, 0x10365f0c0, {{16.0, 382.0}, {370.0, 52.0}}
+                                    Other, 0x10365fd40, {{16.0, 382.0}, {370.0, 52.0}}
+                                      Other, 0x10365f480, {{16.0, 382.0}, {370.0, 52.0}}
+                                        Button, 0x10365fac0, {{16.0, 382.0}, {370.0, 52.0}}, identifier: 'notebook:Home projects', label: 'Home projects, 2 notes'
+                                          Image, 0x10365f840, {{32.0, 398.3}, {24.3, 19.7}}, identifier: 'folder', label: 'Move'
+                                          StaticText, 0x10365f340, {{72.0, 397.8}, {111.7, 20.3}}, label: 'Home projects'
+                                          StaticText, 0x10365f200, {{362.3, 400.8}, {7.7, 14.3}}, label: '2'
+                                Cell, 0x10365fc00, {{16.0, 434.0}, {370.0, 52.0}}
+                                  Other, 0x114294dc0, {{16.0, 434.0}, {370.0, 52.0}}
+                                    Other, 0x114295040, {{16.0, 434.0}, {370.0, 52.0}}
+                                  Other, 0x114295180, {{16.0, 434.0}, {370.0, 52.0}}
+                                    Other, 0x114296a80, {{16.0, 434.0}, {370.0, 52.0}}
+                                      Other, 0x114296d00, {{16.0, 434.0}, {370.0, 52.0}}
+                                        Button, 0x114297840, {{16.0, 434.0}, {370.0, 52.0}}, identifier: 'notebook:Household', label: 'Household, 3 notes'
+                                          Image, 0x1142966c0, {{32.0, 450.3}, {24.3, 19.7}}, identifier: 'folder', label: 'Move'
+                                          StaticText, 0x114297980, {{72.0, 449.8}, {82.3, 20.3}}, label: 'Household'
+                                          StaticText, 0x114297ac0, {{362.3, 452.8}, {7.7, 14.3}}, label: '3'
+                                Other, 0x114297c00, {{72.0, 433.0}, {298.0, 1.0}}
+                                Cell, 0x114296440, {{16.0, 486.0}, {370.0, 52.0}}
+                                  Other, 0x114295400, {{16.0, 486.0}, {370.0, 52.0}}
+                                    Other, 0x1142975c0, {{16.0, 486.0}, {370.0, 52.0}}
+                                  Other, 0x114296080, {{16.0, 486.0}, {370.0, 52.0}}
+                                    Other, 0x1142961c0, {{16.0, 486.0}, {370.0, 52.0}}
+                                      Other, 0x114294f00, {{16.0, 486.0}, {370.0, 52.0}}
+                                        Button, 0x114297200, {{16.0, 486.0}, {370.0, 52.0}}, identifier: 'notebook:Photography', label: 'Photography, 1 note'
+                                          Image, 0x114295cc0, {{32.0, 502.3}, {24.3, 19.7}}, identifier: 'folder', label: 'Move'
+                                          StaticText, 0x114294a00, {{72.0, 501.8}, {98.0, 20.3}}, label: 'Photography'
+                                          StaticText, 0x114297d40, {{362.3, 504.8}, {7.7, 14.3}}, label: '1'
+                                Other, 0x114294000, {{72.0, 485.0}, {298.0, 1.0}}
+                                Cell, 0x114296940, {{16.0, 538.0}, {370.0, 52.0}}
+                                  Other, 0x114297e80, {{16.0, 538.0}, {370.0, 52.0}}
+                                    Other, 0x114295a40, {{16.0, 538.0}, {370.0, 52.0}}
+                                  Other, 0x114296f80, {{16.0, 538.0}, {370.0, 52.0}}
+                                    Other, 0x114297700, {{16.0, 538.0}, {370.0, 52.0}}
+                                      Other, 0x1142970c0, {{16.0, 538.0}, {370.0, 52.0}}
+                                        Button, 0x114297480, {{16.0, 538.0}, {370.0, 52.0}}, identifier: 'notebook:Reading', label: 'Reading, 1 note'
+                                          Image, 0x114295b80, {{32.0, 554.3}, {24.3, 19.7}}, identifier: 'folder', label: 'Move'
+                                          StaticText, 0x114296800, {{72.0, 553.8}, {62.0, 20.3}}, label: 'Reading'
+                                          StaticText, 0x114296300, {{362.3, 556.8}, {7.7, 14.3}}, label: '1'
+                                Other, 0x114294b40, {{72.0, 537.0}, {298.0, 1.0}}
+                                Cell, 0x114296580, {{16.0, 590.0}, {370.0, 52.0}}
+                                  Other, 0x114295900, {{16.0, 590.0}, {370.0, 52.0}}
+                                    Other, 0x114295e00, {{16.0, 590.0}, {370.0, 52.0}}
+                                  Other, 0x114295f40, {{16.0, 590.0}, {370.0, 52.0}}
+                                    Other, 0x114295680, {{16.0, 590.0}, {370.0, 52.0}}
+                                      Other, 0x114294c80, {{16.0, 590.0}, {370.0, 52.0}}
+                                        Button, 0x114294280, {{16.0, 590.0}, {370.0, 52.0}}, identifier: 'notebook:Recipes', label: 'Recipes, 1 note'
+                                          Image, 0x114296bc0, {{32.0, 606.3}, {24.3, 19.7}}, identifier: 'folder', label: 'Move'
+                                          StaticText, 0x114296e40, {{72.0, 605.8}, {60.3, 20.3}}, label: 'Recipes'
+                                          StaticText, 0x1142952c0, {{362.3, 608.8}, {7.7, 14.3}}, label: '1'
+                                Other, 0x1142943c0, {{72.0, 589.0}, {298.0, 1.0}}
+                                Cell, 0x106dcb840, {{16.0, 642.0}, {370.0, 52.0}}
+                                  Other, 0x106dcb700, {{16.0, 642.0}, {370.0, 52.0}}
+                                    Other, 0x106dcb200, {{16.0, 642.0}, {370.0, 52.0}}
+                                  Other, 0x106dca940, {{16.0, 642.0}, {370.0, 52.0}}
+                                    Other, 0x106dca800, {{16.0, 642.0}, {370.0, 52.0}}
+                                      Other, 0x106dcbac0, {{16.0, 642.0}, {370.0, 52.0}}
+                                        Button, 0x106dca300, {{16.0, 642.0}, {370.0, 52.0}}, identifier: 'notebook:Work', label: 'Work, 2 notes'
+                                          Button, 0x106dc9cc0, {{32.0, 657.8}, {319.7, 20.3}}, identifier: 'notebook:Work', label: 'Work, 2 notes'
+                                            Image, 0x106dc9040, {{32.0, 658.3}, {24.3, 19.7}}, identifier: 'folder', label: 'Move'
+                                            StaticText, 0x106dc8c80, {{72.0, 657.8}, {39.7, 20.3}}, label: 'Work'
+                                            StaticText, 0x106dcb340, {{344.0, 660.8}, {7.7, 14.3}}, label: '2'
+                                          Button, 0x106dcbd40, {{359.7, 661.0}, {10.3, 14.0}}
+                                            Image, 0x106dcae40, {{359.7, 661.0}, {10.3, 14.0}}, identifier: 'collapsed'
+                                Other, 0x106dcad00, {{72.0, 641.0}, {298.0, 1.0}}
+                                Other, 0x106dcb5c0, {{-16.0, 711.3}, {434.0, 422.0}}
+                                Cell, 0x106dc92c0, {{16.0, 711.3}, {370.0, 40.3}}
+                                  Other, 0x106dc9900, {{16.0, 711.3}, {370.0, 40.3}}
+                                  Other, 0x106dcaf80, {{16.0, 711.3}, {370.0, 40.3}}
+                                    Other, 0x106dc9540, {{16.0, 711.3}, {370.0, 40.3}}
+                                      Other, 0x106dc9680, {{16.0, 711.3}, {370.0, 40.3}}
+                                        StaticText, 0x106dca580, {{16.0, 711.3}, {370.0, 40.3}}, label: 'Tags'
+                                Cell, 0x106dc9180, {{16.0, 751.7}, {370.0, 52.0}}
+                                  Other, 0x106dca440, {{16.0, 751.7}, {370.0, 52.0}}
+                                    Other, 0x106dca080, {{16.0, 751.7}, {370.0, 52.0}}
+                                  Other, 0x106dca6c0, {{16.0, 751.7}, {370.0, 52.0}}
+                                    Other, 0x106dcb0c0, {{16.0, 751.7}, {370.0, 52.0}}
+                                      Other, 0x106dc97c0, {{16.0, 751.7}, {370.0, 52.0}}
+                                        Button, 0x106dca1c0, {{16.0, 751.7}, {370.0, 52.0}}, identifier: 'list:customer', label: 'customer, 1 note'
+                                          Image, 0x106dcabc0, {{34.3, 767.3}, {19.3, 21.0}}, identifier: 'number', label: 'number'
+                                          StaticText, 0x106dc9a40, {{72.0, 767.5}, {72.0, 20.3}}, label: 'customer'
+                                          StaticText, 0x106dc9e00, {{362.3, 770.5}, {7.7, 14.3}}, label: '1'
+                                Cell, 0x106dc8b40, {{16.0, 803.7}, {370.0, 52.0}}
+                                  Other, 0x106dc8f00, {{16.0, 803.7}, {370.0, 52.0}}
+                                    Other, 0x106dc8dc0, {{16.0, 803.7}, {370.0, 52.0}}
+                                  Other, 0x106dcbc00, {{16.0, 803.7}, {370.0, 52.0}}
+                                    Other, 0x106dc9b80, {{16.0, 803.7}, {370.0, 52.0}}
+                                      Other, 0x106dc9f40, {{16.0, 803.7}, {370.0, 52.0}}
+                                        Button, 0x106dcaa80, {{16.0, 803.7}, {370.0, 52.0}}, identifier: 'list:drives', label: 'drives, 1 note'
+                                          Image, 0x106dc9400, {{34.3, 819.3}, {19.3, 21.0}}, identifier: 'number', label: 'number'
+                                          StaticText, 0x106dcb980, {{72.0, 819.5}, {46.3, 20.3}}, label: 'drives'
+                                          StaticText, 0x106dcbe80, {{362.3, 822.5}, {7.7, 14.3}}, label: '1'
+                                Other, 0x106dcb480, {{72.0, 802.7}, {298.0, 1.0}}
+                                Cell, 0x106dc8a00, {{16.0, 855.7}, {370.0, 52.0}}
+                                  Other, 0x106c7cb40, {{16.0, 855.7}, {370.0, 52.0}}
+                                    Other, 0x106c7d400, {{16.0, 855.7}, {370.0, 52.0}}
+                                  Other, 0x106c7c000, {{16.0, 855.7}, {370.0, 52.0}}
+                                    Other, 0x106c7c140, {{16.0, 855.7}, {370.0, 52.0}}
+                                      Other, 0x106c7c780, {{16.0, 855.7}, {370.0, 52.0}}
+                                        Button, 0x106c7c640, {{16.0, 855.7}, {370.0, 52.0}}, identifier: 'list:home', label: 'home, 2 notes'
+                                          Image, 0x106c7c3c0, {{34.3, 871.3}, {19.3, 21.0}}, identifier: 'number', label: 'number'
+                                          StaticText, 0x106c7c500, {{72.0, 871.5}, {43.0, 20.3}}, label: 'home'
+                                          StaticText, 0x106c7c8c0, {{362.3, 874.5}, {7.7, 14.3}}, label: '2'
+                                Other, 0x106c7c280, {{72.0, 854.7}, {298.0, 1.0}}
+                                Other, 0x106db4a00, {{369.0, 116.0}, {30.0, 681.7}}, label: 'Vertical scroll bar, 2 pages', value: 0%
+                                  Other, 0x106db6e40, {{396.0, 119.0}, {3.0, 454.7}}
+                                Other, 0x106db6f80, {{369.0, 116.0}, {30.0, 681.7}}, label: 'Vertical scroll bar, 2 pages', value: 0%
+                                  Other, 0x106db70c0, {{396.0, 119.0}, {3.0, 454.7}}
+                              StaticText, 0x106db7200, {{0.0, 805.7}, {402.0, 68.3}}, identifier: 'sync-status', label: 'Synced just now'
+                                Image, 0x106db7340, {{19.0, 817.7}, {15.0, 10.3}}, identifier: 'checkmark.icloud', label: 'checkmark.icloud', Selected
+                                StaticText, 0x106db7e80, {{43.0, 815.7}, {92.7, 14.3}}, label: 'Synced just now'
+                      Other, 0x106db7d40, {{0.0, 0.0}, {402.0, 874.0}}
+                        Other, 0x106db7c00, {{0.0, 0.0}, {402.0, 874.0}}
+                Other, 0x106db7ac0, {{0.0, 0.0}, {402.0, 874.0}}
+                  Other, 0x106db7980, {{0.0, 0.0}, {402.0, 874.0}}
+    Window, 0x106db7840, {{0.0, 0.0}, {402.0, 874.0}}
+      Other, 0x106db7700, {{0.0, 0.0}, {402.0, 874.0}}
+        Other, 0x106db75c0, {{0.0, 0.0}, {402.0, 874.0}}
+Path to element:
+ →Application, 0x106d90000, pid: 8714, label: 'DogEar'
+Query chain:
+ →Find: Target Application 'io.github.au12.dogear'
+  Output: {
+    Application, 0x106db7480, pid: 8714, label: 'DogEar'
+  }
+)
