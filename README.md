@@ -152,7 +152,8 @@ Each release has `DogEar-<version>.ipa` for the iPhone and iPad (iOS 18 or newer
 The apps aren't signed with an Apple Developer account yet. Install the `.ipa` with AltStore or Sideloadly, which sign it with your Apple ID; the Mac app opens once you allow it in System Settings, Privacy & Security. Details, building them yourself, and turning on signing (Developer ID and TestFlight) with the GitHub CLI: [apple/README.md](apple/README.md).
 
 <p align="center">
-  <img src="docs/screenshots/ipad-note.jpg" width="100%" alt="The iPad app: notebooks, the list and a note with formulas side by side">
+  <img src="docs/screenshots/mac-note.jpg" width="52%" alt="The Mac app: notebooks, the list and a note with formulas side by side">
+  <img src="docs/screenshots/ipad-note.jpg" width="46%" alt="The iPad app: notebooks, the list and a note with formulas side by side">
 </p>
 
 <p align="center">
