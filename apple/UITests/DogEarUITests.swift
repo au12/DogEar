@@ -166,14 +166,19 @@ final class DogEarUITests: XCTestCase {
         XCTAssertTrue(app.buttons["Add person"].firstMatch.waitForExistence(timeout: 15), "No people")
         sleep(2)
         shot("people")
+        #if os(macOS)
+        tap(app.radioButtons["Activity"].firstMatch)
+        #else
         tap(app.buttons["Activity"].firstMatch)
+        #endif
         sleep(3)
         shot("activity")
     }
 
-    /// Text on screen that starts with this, in any case (headers can be shown in capitals).
+    /// Text on screen that starts with this, in any case (headers can be shown in capitals). A Mac
+    /// gives a text's words as its value, an iPhone as its label.
     private func text(startingWith prefix: String) -> XCUIElement {
-        app.staticTexts.matching(NSPredicate(format: "label BEGINSWITH[c] %@", prefix)).firstMatch
+        app.staticTexts.matching(NSPredicate(format: "label BEGINSWITH[c] %@ OR value BEGINSWITH[c] %@", prefix, prefix)).firstMatch
     }
 
     /// The whole screen (a Mac's Settings are a window of their own).

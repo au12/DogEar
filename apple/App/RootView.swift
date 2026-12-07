@@ -20,13 +20,9 @@ struct RootView: View {
                 SignInView()
             }
         }
-        // Ink for controls; on a Mac the tint is also the selected row's highlight, where the
-        // fold colour reads well in light and dark.
-        #if os(macOS)
-        .tint(Color.fold)
-        #else
+        // Ink for controls. (A Mac's selected rows take the accent colour from the asset catalog,
+        // the fold colour there: ink would be white text on light grey in dark mode.)
         .tint(Color.ink)
-        #endif
         .preferredColorScheme(prefs.colorScheme)
         .toasts()
         .onChange(of: repo.stage) { _, stage in
