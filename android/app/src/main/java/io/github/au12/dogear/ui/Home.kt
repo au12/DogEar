@@ -71,6 +71,7 @@ import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.material3.rememberDrawerState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateMapOf
@@ -81,6 +82,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.platform.LocalContext
@@ -90,6 +92,8 @@ import androidx.compose.ui.unit.dp
 import io.github.au12.dogear.data.Folder
 import io.github.au12.dogear.data.Note
 import io.github.au12.dogear.data.Repo
+import io.github.au12.dogear.editor.EditorPool
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
 /** The views of notes that aren't a notebook. */
@@ -104,6 +108,12 @@ fun NotesScreen(repo: Repo, nav: Nav, view: String, snackbar: SnackbarHostState)
     val drawer = rememberDrawerState(DrawerValue.Closed)
     // Back closes the drawer (without this it went past it and left the app).
     BackHandler(enabled = drawer.isOpen) { scope.launch { drawer.close() } }
+    // An editor page loaded and waiting, so the first note opened opens at once.
+    val paperArgb = p.paper.toArgb()
+    LaunchedEffect(Unit) {
+        delay(800)
+        EditorPool.prepareWhenIdle(context, repo.api, paperArgb)
+    }
     val folders by repo.folders.collectAsState()
     val notes by repo.notes.collectAsState()
     val me by repo.me.collectAsState()

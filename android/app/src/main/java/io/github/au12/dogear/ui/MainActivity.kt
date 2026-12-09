@@ -21,6 +21,7 @@ import androidx.core.splashscreen.SplashScreen.Companion.installSplashScreen
 import io.github.au12.dogear.DogEarApp
 import io.github.au12.dogear.data.Repo
 import io.github.au12.dogear.data.Stage
+import io.github.au12.dogear.editor.EditorPool
 
 class MainActivity : ComponentActivity() {
     private val nav: Nav by viewModels()
@@ -39,6 +40,12 @@ class MainActivity : ComponentActivity() {
             val theme by repo.prefs.theme.collectAsState()
             DogEarTheme(theme) { Root() }
         }
+    }
+
+    override fun onDestroy() {
+        // The waiting editor page was made for this activity.
+        EditorPool.clear(this)
+        super.onDestroy()
     }
 
     override fun onNewIntent(intent: Intent) {

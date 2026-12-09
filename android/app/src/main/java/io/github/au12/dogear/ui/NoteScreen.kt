@@ -12,6 +12,9 @@ import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.snap
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Box
@@ -82,6 +85,8 @@ import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.semantics.contentDescription
@@ -102,6 +107,7 @@ import io.github.au12.dogear.data.Attachment
 import io.github.au12.dogear.data.Repo
 import io.github.au12.dogear.editor.EditorBridge
 import io.github.au12.dogear.editor.EditorEvent
+import io.github.au12.dogear.editor.EditorPool
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -140,6 +146,7 @@ fun NoteScreen(repo: Repo, nav: Nav, id: String, focusBody: Boolean, initialText
     var deleting by remember { mutableStateOf(false) }
     var missing by remember { mutableStateOf<String?>(null) }
     var busy by remember { mutableStateOf<String?>(null) }
+    var formulaOpen by remember { mutableStateOf(false) }
     val isNew = remember { note != null && note.title == "Untitled" && focusBody }
     var title by remember { mutableStateOf(TextFieldValue(note?.title ?: "", if (isNew) TextRange(0, note?.title?.length ?: 0) else TextRange(note?.title?.length ?: 0))) }
     val titleFocus = remember { FocusRequester() }
@@ -252,10 +259,13 @@ fun NoteScreen(repo: Repo, nav: Nav, id: String, focusBody: Boolean, initialText
             }
             is EditorEvent.Message -> scope.launch { snackbar.showSnackbar(e.text) }
             is EditorEvent.Focus -> Unit
+            is EditorEvent.Formula -> formulaOpen = e.editing
             is EditorEvent.SignedOut -> scope.launch { repo.syncOnce() }
         }
     }
-    val bridge = remember { EditorBridge(context, repo.api) { e -> events.value(e) }.also { bridgeRef.value = it } }
+    // The paper behind the note: what shows until the page has drawn it (never white).
+    val paperArgb = (if (dark) DarkPaper else LightPaper).paper.toArgb()
+    val bridge = remember { EditorPool.take(context, repo.api, paperArgb) { e -> events.value(e) }.also { bridgeRef.value = it } }
 
     // Open the note once: from the phone's copy, or fetched first if it isn't on the phone.
     LaunchedEffect(id) {
@@ -299,8 +309,12 @@ fun NoteScreen(repo: Repo, nav: Nav, id: String, focusBody: Boolean, initialText
         }
         bridge.call("setNotes", JsonArray(repo.notes.value.values.filter { it.id != id }.map { JsonPrimitive(it.title) }.distinct().take(5000)))
         bridge.call("open", cfg)
-        status = "local"
+        // The page says when it's showing the note (its status becomes "local"); until then the
+        // paper covers it. If it hasn't said so in a few seconds, it's shown as it is.
+        if (status == "loading" || status == "fetching") status = "opening"
         if (isNew) runCatching { titleFocus.requestFocus() }
+        delay(6_000)
+        if (status == "opening") status = "local"
     }
 
     // Notes that link here, shown under the note (online only).
@@ -319,6 +333,7 @@ fun NoteScreen(repo: Repo, nav: Nav, id: String, focusBody: Boolean, initialText
     }
 
     LaunchedEffect(dark, textSize, align, width) {
+        bridge.setPaper(paperArgb)
         bridge.call("setLook", buildJsonObject { put("theme", if (dark) "dark" else "light"); put("textSize", textSize); put("align", align); put("width", width) })
     }
     LaunchedEffect(kind) { bridge.call("setKind", JsonPrimitive(kind)) }
@@ -338,11 +353,14 @@ fun NoteScreen(repo: Repo, nav: Nav, id: String, focusBody: Boolean, initialText
         onDispose {
             if (repo.openNoteId == id) repo.openNoteId = null
             bridge.call("close")
-            // Give the page a moment to hand over its last changes, then let it go.
-            scope.launch(Dispatchers.Main) {
+            // Give the page a moment to hand over its last changes, then let it go, and have a
+            // fresh page waiting for the next note. (In the app's scope: this screen's own is
+            // cancelled as it leaves, which used to stop this from ever running.)
+            repo.scope.launch(Dispatchers.Main) {
                 delay(1500)
                 bridge.destroy()
                 repo.syncSoon(300)
+                EditorPool.prepareWhenIdle(context, repo.api, paperArgb)
             }
         }
     }
@@ -355,6 +373,11 @@ fun NoteScreen(repo: Repo, nav: Nav, id: String, focusBody: Boolean, initialText
     BackHandler {
         commitTitle()
         nav.pop()
+    }
+    // With a formula open, Back puts its keyboard away (as it does the phone's own keyboard).
+    BackHandler(enabled = formulaOpen) {
+        formulaOpen = false
+        bridge.call("exec", JsonPrimitive("formulaDone"))
     }
 
     Scaffold(
@@ -452,9 +475,19 @@ fun NoteScreen(repo: Repo, nav: Nav, id: String, focusBody: Boolean, initialText
             note?.let { MetaRow(it, people, me?.id) { t -> nav.push(Screen.Notes("tag:$t")) } }
             Box(Modifier.weight(1f).fillMaxWidth()) {
                 AndroidView(factory = { bridge.webView }, modifier = Modifier.fillMaxSize())
-                if (status == "loading" || status == "fetching") {
-                    Box(Modifier.fillMaxSize().background(p.paper), contentAlignment = Alignment.Center) {
-                        CircularProgressIndicator(color = p.pencil, strokeWidth = 2.5.dp, modifier = Modifier.size(28.dp))
+                // Paper over the page until it shows the note, then fading away: no flash of an
+                // empty or half-drawn page.
+                val covering = status == "loading" || status == "fetching" || status == "opening"
+                val cover by animateFloatAsState(if (covering) 1f else 0f, if (covering) snap() else tween(durationMillis = 160), label = "cover")
+                if (cover > 0f) {
+                    Box(Modifier.fillMaxSize().graphicsLayer { alpha = cover }.background(p.paper), contentAlignment = Alignment.Center) {
+                        // A spinner only when it takes a while; a quick open shows none at all.
+                        var slow by remember { mutableStateOf(false) }
+                        LaunchedEffect(Unit) {
+                            delay(400)
+                            slow = true
+                        }
+                        if (slow && covering) CircularProgressIndicator(color = p.pencil, strokeWidth = 2.5.dp, modifier = Modifier.size(28.dp))
                     }
                 }
                 missing?.let { m ->

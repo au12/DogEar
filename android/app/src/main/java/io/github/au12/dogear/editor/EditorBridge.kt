@@ -63,6 +63,8 @@ sealed interface EditorEvent {
     /** Something to tell the person (a snackbar). */
     data class Message(val text: String) : EditorEvent
     data class Focus(val focused: Boolean) : EditorEvent
+    /** A formula is being edited, with its own keyboard up (Back closes it first). */
+    data class Formula(val editing: Boolean) : EditorEvent
     data object SignedOut : EditorEvent
 }
 
@@ -70,15 +72,24 @@ sealed interface EditorEvent {
  * The WebView that holds the note editor, and everything it needs from the app: the page
  * itself (from the app's assets), pictures (fetched with the session and kept for offline),
  * and the live-editing connection (opened here, with the session and the server's origin).
+ *
+ * `paper` is the colour of the page behind the note (the theme's paper): the WebView shows it
+ * until the page has drawn the note, so opening a note never flashes white.
  */
 @SuppressLint("SetJavaScriptEnabled")
-class EditorBridge(context: Context, private val api: Api, private val onEvent: (EditorEvent) -> Unit) {
+class EditorBridge(context: Context, val api: Api, paper: Int, onEvent: (EditorEvent) -> Unit) {
     private val main = Handler(Looper.getMainLooper())
     private val sockets = ConcurrentHashMap<Int, WebSocket>()
     private var replyProxy: JavaScriptReplyProxy? = null
     private var ready = false
     private val queue = ArrayDeque<String>()
     private val filesDir = File(context.cacheDir, "files").apply { mkdirs() }
+    private var onEvent: (EditorEvent) -> Unit = onEvent
+
+    /** The activity the WebView was made for (a spare page is only used there). */
+    val owner: Context = context
+    var destroyed = false
+        private set
 
     private val assets = WebViewAssetLoader.Builder()
         .setDomain(HOST)
@@ -101,6 +112,8 @@ class EditorBridge(context: Context, private val api: Api, private val onEvent: 
             displayZoomControls = false
             offscreenPreRaster = true
         }
+        // A WebView is white until its page draws something; this one is the colour of paper.
+        setBackgroundColor(paper)
         isVerticalScrollBarEnabled = true
         overScrollMode = WebView.OVER_SCROLL_IF_CONTENT_SCROLLS
         if (WebViewFeature.isFeatureSupported(WebViewFeature.SAFE_BROWSING_ENABLE)) androidx.webkit.WebSettingsCompat.setSafeBrowsingEnabled(settings, false)
@@ -152,6 +165,7 @@ class EditorBridge(context: Context, private val api: Api, private val onEvent: 
             put("args", JsonArray(args.toList()))
         })
         main.post {
+            if (destroyed) return@post
             if (!ready) queue.addLast(msg) else deliver(msg)
         }
     }
@@ -166,7 +180,20 @@ class EditorBridge(context: Context, private val api: Api, private val onEvent: 
         }
     }
 
+    /** Who hears from the page from now on (a spare page handed to a note screen). */
+    fun rebind(handler: (EditorEvent) -> Unit) {
+        onEvent = handler
+    }
+
+    /** The colour behind the note, for when the theme changes. */
+    fun setPaper(color: Int) {
+        if (!destroyed) webView.setBackgroundColor(color)
+    }
+
     fun destroy() {
+        if (destroyed) return
+        destroyed = true
+        onEvent = {}
         for (ws in sockets.values) ws.close(1001, "closed")
         sockets.clear()
         (webView.parent as? ViewGroup)?.removeView(webView)
@@ -205,6 +232,7 @@ class EditorBridge(context: Context, private val api: Api, private val onEvent: 
             "message" -> onEvent(EditorEvent.Message(s("text")))
             "toolbar" -> Unit
             "focus" -> onEvent(EditorEvent.Focus(m["focused"]?.jsonPrimitive?.contentOrNull == "true"))
+            "formula" -> onEvent(EditorEvent.Formula(m["editing"]?.jsonPrimitive?.contentOrNull == "true"))
             "signedOut" -> onEvent(EditorEvent.SignedOut)
             "log" -> Log.w(TAG, "page ${s("level")}: ${s("message")}")
             "ws:open" -> openSocket(m["sid"]?.jsonPrimitive?.intOrNull ?: return, s("url"))

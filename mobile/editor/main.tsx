@@ -17,6 +17,7 @@ import { resolveRelative } from '../../web/src/lib/util';
 import { NativeSocket, fromB64, hasNative, onNative, post, toB64, uploadThroughApp, uploaded, type ToolbarSnapshot } from './bridge';
 import { Sheets, Toolbar, editorFocused, noteTitles, readOnly, sheet, toolbarState, type ToolbarActions } from '../../web/src/rich/toolbar';
 import { createReader, type Reader } from './reader';
+import { currentMathEdit, onMathEditing } from '../../web/src/rich/mathedit';
 
 /**
  * The note editor inside the apps (Android; iPhone, iPad and Mac). The app hands it a note
@@ -395,6 +396,8 @@ function mountView(s: Session, focus = false): void {
   // With a keyboard: Ctrl/⌘ K adds or edits a link, Ctrl/⌘ Shift M a formula (as on the web).
   dom.addEventListener('keydown', (e) => {
     if (!(e.metaKey || e.ctrlKey) || e.altKey) return;
+    // Keys typed in a formula are the formula's.
+    if ((e.target as Element | null)?.closest?.('.math-node')) return;
     const key = e.key.toLowerCase();
     if (key === 'k' && !e.shiftKey) {
       e.preventDefault();
@@ -620,6 +623,7 @@ function Chrome() {
 }
 
 render(<Chrome />, document.getElementById('chrome')!);
+onMathEditing((editing) => post({ type: 'formula', editing }));
 render(<Backlinks />, document.getElementById('backlinks')!);
 
 // The app's own toolbar (a Mac's) shows what's on at the cursor.
@@ -666,6 +670,8 @@ const api = {
     else if (name === 'wikiSheet') sheet.value = { kind: 'wiki' };
     else if (name === 'insertSheet') sheet.value = { kind: 'insert' };
     else if (name === 'formula') actions.insertFormula();
+    // Back (Android): done with the formula being edited, keyboard down.
+    else if (name === 'formulaDone') currentMathEdit()?.done('after', false);
     else exec(name, args);
   },
   insertImage: (src: string, alt = '') => {
@@ -744,6 +750,14 @@ declare global {
 window.DogEar = api;
 window.addEventListener('error', (e) => post({ type: 'log', level: 'error', message: `${e.message} (${e.filename}:${e.lineno})` }));
 window.addEventListener('unhandledrejection', (e) => post({ type: 'log', level: 'error', message: String(e.reason) }));
+
+// The note's fonts load now, while the page waits for a note, so it isn't drawn first in
+// another font and redrawn when they arrive.
+if ('fonts' in document) {
+  for (const f of ['400 1em "Atkinson Hyperlegible Next Variable"', '700 1em "Atkinson Hyperlegible Next Variable"', 'italic 400 1em "Atkinson Hyperlegible Next Variable"', '400 1em "Atkinson Hyperlegible Mono Variable"']) {
+    void document.fonts.load(f).catch(() => undefined);
+  }
+}
 
 if (hasNative()) {
   onNative((fn, args) => {

@@ -222,13 +222,14 @@
   cursor: pointer;
   border-radius: 6px;
   position: relative;
+  transition: background-color 0.12s, box-shadow 0.12s;
 }
 .rich-doc .math-node-block {
   display: block;
   text-align: center;
   padding: 0.35em 0.4em;
 }
-/* Wide formulas scroll on their own (the formula editor hangs below and mustn't be clipped). */
+/* Wide formulas scroll on their own. */
 .rich-doc .math-node-block > .math-preview {
   display: block;
   overflow-x: auto;
@@ -247,6 +248,9 @@
 .rich-doc .math-preview .katex-display {
   margin: 0;
 }
+.rich-doc .math-preview[hidden] {
+  display: none;
+}
 .rich-doc .math-empty {
   color: var(--faint);
   font-style: italic;
@@ -258,107 +262,387 @@
   font-size: 0.86em;
 }
 
-.math-panel {
+/* Being edited: the formula is a live math field, right where it is. */
+.rich-doc .math-node.math-editing {
+  cursor: text;
+  background: color-mix(in srgb, var(--fold) 7%, transparent);
+  box-shadow: 0 0 0 2px var(--fold);
+}
+.rich-doc .math-node.math-loading > .math-preview {
+  opacity: 0.5;
+}
+.rich-doc math-field.math-field {
+  /* As big as the typeset formula (KaTeX's 1.21em), so nothing jumps when it opens. */
+  font-size: 1.21em;
+  display: inline-block;
+  vertical-align: middle;
+  min-width: 1.4em;
+  max-width: 100%;
+  border: 0;
+  border-radius: 0;
+  outline: none;
+  background: transparent;
+  color: var(--ink);
+  padding: 0;
+  cursor: text;
+  -webkit-tap-highlight-color: transparent;
+  --hue: 20;
+  --caret-color: var(--fold);
+  --selection-background-color: var(--selection);
+  --selection-color: var(--ink);
+  --contains-highlight-background-color: color-mix(in srgb, var(--fold) 9%, transparent);
+  --placeholder-color: var(--fold);
+  --placeholder-opacity: 0.55;
+  --smart-fence-color: var(--pencil);
+  --smart-fence-opacity: 0.6;
+  --latex-color: var(--link);
+  --text-font-family: var(--font);
+  --primary: var(--fold);
+}
+.rich-doc .math-node-block math-field.math-field {
   display: block;
+  width: 100%;
+}
+.rich-doc math-field.math-field[hidden] {
+  display: none;
+}
+.rich-doc math-field.math-field:focus,
+.rich-doc math-field.math-field:focus-within {
+  outline: none;
+}
+.rich-doc math-field.math-field::part(container) {
+  min-height: 0;
+  padding: 0;
+}
+.rich-doc math-field.math-field::part(content) {
+  padding: 0.08em 0.12em;
+}
+.rich-doc .math-node-block math-field.math-field::part(content) {
+  justify-content: center;
+}
+.rich-doc math-field.math-field::part(virtual-keyboard-toggle),
+.rich-doc math-field.math-field::part(menu-toggle) {
+  display: none;
+}
+
+/* The formula's buttons: shapes, symbols, the LaTeX, and Done. Under the formula on a computer;
+   on a touch screen a bar on top of the formula keyboard. */
+.math-bar {
   position: absolute;
-  z-index: 20;
-  top: calc(100% + 6px);
-  left: 0;
-  width: min(34rem, 88vw);
+  z-index: 40;
+  width: min(40rem, 100%);
+  box-sizing: border-box;
+  padding: 8px;
   text-align: left;
+  font: 14px/1.3 var(--font);
+  color: var(--ink);
   background: var(--paper);
   border: 1px solid var(--rule-strong);
-  border-radius: var(--r-m, 9px);
+  border-radius: var(--r-l, 14px);
   box-shadow: var(--shadow-pop);
-  padding: 8px;
-  cursor: default;
-  font-size: 15px;
-  line-height: 1.3;
+  user-select: none;
+  -webkit-user-select: none;
+  animation: math-bar-in 0.14s ease-out;
 }
-.math-panel-row {
-  display: flex;
-  gap: 6px;
-  align-items: flex-start;
+.math-bar.above {
+  animation-name: math-bar-in-above;
 }
-.math-input {
-  flex: 1;
-  min-width: 0;
-  font: 14px/1.45 var(--mono);
-  color: var(--ink);
-  background: var(--leaf);
-  border: 1px solid var(--rule);
-  border-radius: var(--r-s, 6px);
-  padding: 7px 9px;
-  resize: vertical;
+@keyframes math-bar-in {
+  from {
+    opacity: 0;
+    transform: translateY(-4px);
+  }
 }
-.math-input:focus {
-  outline: 2px solid var(--fold);
-  outline-offset: -1px;
+@keyframes math-bar-in-above {
+  from {
+    opacity: 0;
+    transform: translateY(4px);
+  }
 }
-.math-done {
-  flex: none;
-  font: inherit;
-  font-weight: 700;
-  color: #fff;
-  background: var(--fold);
-  border: 0;
-  border-radius: var(--r-s, 6px);
-  padding: 8px 14px;
-  cursor: pointer;
+@media (prefers-reduced-motion: reduce) {
+  .math-bar {
+    animation: none;
+  }
 }
-.math-keys {
+.math-bar [hidden] {
+  display: none !important;
+}
+.math-shapes {
   display: flex;
   flex-wrap: wrap;
-  gap: 4px;
-  margin-top: 6px;
+  gap: 3px;
+  padding-bottom: 7px;
+  border-bottom: 1px solid var(--rule);
 }
 .math-key {
-  font: 15px/1 var(--font);
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
   min-width: 38px;
-  height: 34px;
-  padding: 0 8px;
-  color: var(--ink);
-  background: var(--leaf);
-  border: 1px solid var(--rule);
+  height: 38px;
+  padding: 0 6px;
+  border: 0;
   border-radius: var(--r-s, 6px);
+  background: transparent;
+  color: var(--ink);
   cursor: pointer;
   touch-action: manipulation;
+  transition: background-color 0.1s;
+}
+.math-key:hover {
+  background: var(--hover);
 }
 .math-key:active {
   background: var(--press);
 }
+.math-key:focus-visible,
+.math-tab:focus-visible,
+.math-btn:focus-visible {
+  outline: 2px solid var(--fold);
+  outline-offset: -2px;
+}
+.math-shape {
+  height: 42px;
+  min-width: 42px;
+}
+.math-icon {
+  pointer-events: none;
+  line-height: 1;
+}
+.math-icon .katex {
+  font-size: 1.02em;
+}
+/* The empty boxes in a shape: where things go. (Only in shapes: symbols such as ∴ and ℝ use
+   the same font.) */
+.math-shape .math-icon .amsrm {
+  color: var(--fold);
+  opacity: 0.75;
+}
+.math-shape .math-icon .katex {
+  font-size: 1.08em;
+}
+.math-tabs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 2px;
+  padding: 7px 0 5px;
+}
+.math-tab {
+  font: inherit;
+  font-size: 12.5px;
+  font-weight: 650;
+  color: var(--pencil);
+  background: transparent;
+  border: 0;
+  border-radius: 999px;
+  padding: 5px 11px;
+  cursor: pointer;
+}
+.math-tab:hover {
+  background: var(--hover);
+  color: var(--ink);
+}
+.math-tab.on {
+  background: var(--ink);
+  color: var(--paper);
+}
+.math-symbols {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 1px;
+  min-height: 72px;
+  align-content: flex-start;
+}
+.math-sym {
+  min-width: 36px;
+  height: 36px;
+  padding: 0 5px;
+  font-size: 16px;
+}
+.math-source-box {
+  padding-top: 8px;
+}
+.math-source {
+  display: block;
+  width: 100%;
+  box-sizing: border-box;
+  min-height: 2.6em;
+  font: 14px/1.45 var(--mono);
+  color: var(--ink);
+  background: var(--leaf);
+  border: 1px solid var(--rule-strong);
+  border-radius: var(--r-s, 6px);
+  padding: 8px 10px;
+  resize: vertical;
+  user-select: text;
+  -webkit-user-select: text;
+}
+.math-source:focus {
+  outline: 2px solid var(--fold);
+  outline-offset: -1px;
+}
+.math-note {
+  margin: 6px 2px 0;
+  font-size: 12.5px;
+  line-height: 1.4;
+  color: var(--pencil);
+}
+.math-foot {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin-top: 8px;
+  padding-top: 8px;
+  border-top: 1px solid var(--rule);
+}
+.math-hint {
+  flex: 1;
+  min-width: 0;
+  font-size: 12.5px;
+  color: var(--faint);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.math-hint-item {
+  margin-right: 9px;
+}
+.math-hint kbd {
+  font: 600 11.5px/1 var(--mono);
+  color: var(--ink-2);
+  background: var(--leaf);
+  border: 1px solid var(--rule);
+  border-bottom-width: 2px;
+  border-radius: 4px;
+  padding: 2px 4px;
+}
+.math-grow {
+  flex: 1;
+}
+.math-btn {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  height: 34px;
+  padding: 0 12px;
+  font: inherit;
+  font-weight: 650;
+  color: var(--ink);
+  background: var(--paper);
+  border: 1px solid var(--rule-strong);
+  border-radius: var(--r-s, 6px);
+  cursor: pointer;
+  touch-action: manipulation;
+}
+.math-btn:hover {
+  background: var(--hover);
+}
+.math-btn:disabled {
+  opacity: 0.45;
+  cursor: default;
+}
+.math-btn.on {
+  color: var(--paper);
+  background: var(--ink);
+  border-color: var(--ink);
+}
+.math-delete {
+  color: var(--danger);
+  border-color: transparent;
+  padding: 0 9px;
+}
+.math-done {
+  color: #fff;
+  background: var(--fold);
+  border-color: var(--fold);
+  padding: 0 14px 0 11px;
+}
+.math-done:hover {
+  background: color-mix(in srgb, var(--fold) 88%, #000);
+}
 
-/* On a phone the formula editor is a sheet on the keyboard, not a popup. --kb: the keyboard's
-   height where the browser doesn't make room for it (Safari). */
-@media (max-width: 720px) {
-  .math-panel {
-    position: fixed;
-    left: 0;
-    right: 0;
-    top: auto;
-    bottom: var(--kb, 0px);
-    width: auto;
-    z-index: 60;
-    border-radius: var(--r-l) var(--r-l) 0 0;
-    border-width: 1px 0 0;
-    padding: 10px 12px calc(10px + env(safe-area-inset-bottom));
-  }
-  .math-input {
-    font-size: 16px;
-  }
-  .math-done {
-    height: 44px;
-  }
-  .math-keys {
-    flex-wrap: nowrap;
-    overflow-x: auto;
-    scrollbar-width: none;
-  }
-  .math-key {
-    flex: none;
-    height: 40px;
-    min-width: 44px;
-  }
+/* On a touch screen: a bar on the formula keyboard (or on the phone's keyboard, for LaTeX). */
+.math-bar-touch {
+  position: fixed;
+  top: auto;
+  left: 0;
+  right: 0;
+  bottom: max(var(--math-kb, 0px), var(--kb, 0px));
+  width: auto;
+  z-index: 110;
+  padding: 7px 10px;
+  border-width: 1px 0 0;
+  border-radius: 0;
+  box-shadow: 0 -4px 14px rgba(20, 24, 36, 0.06);
+  animation: none;
+}
+.math-bar-touch .math-foot {
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+.math-bar-touch .math-source-box {
+  padding: 0 0 7px;
+}
+.math-bar-touch .math-source {
+  font-size: 16px;
+}
+.math-bar-touch .math-btn {
+  height: 40px;
+}
+.math-bar-touch .math-delete {
+  width: 44px;
+  padding: 0;
+}
+/* Room to scroll the formula up above the keyboard. */
+.math-kb-open .rich-doc {
+  padding-bottom: calc(var(--math-kb, 0px) + 30vh) !important;
+}
+
+/* The formula keyboard (MathLive's), in DogEar's colours. */
+:root .ML__keyboard {
+  --keyboard-zindex: 105;
+  --keyboard-accent-color: var(--fold);
+  --keyboard-background: var(--board);
+  --keyboard-border: var(--rule);
+  --keyboard-toolbar-text: var(--pencil);
+  --keyboard-toolbar-text-active: var(--fold);
+  --keyboard-toolbar-background: transparent;
+  --keyboard-toolbar-background-hover: var(--hover);
+  --keyboard-toolbar-background-selected: transparent;
+  --keyboard-horizontal-rule: 1px solid var(--rule);
+  --keyboard-padding-top: 4px;
+  --keyboard-padding-bottom: 6px;
+  --keycap-height: 48px;
+  --keycap-gap: 6px;
+  --keycap-background: var(--paper);
+  --keycap-background-hover: var(--paper);
+  --keycap-background-active: var(--fold);
+  --keycap-background-pressed: var(--fold);
+  --keycap-border: var(--rule);
+  --keycap-border-bottom: var(--rule-strong);
+  --keycap-text: var(--ink);
+  --keycap-text-active: #fff;
+  --keycap-text-hover: var(--ink);
+  --keycap-text-pressed: #fff;
+  --keycap-secondary-background: var(--rule);
+  --keycap-secondary-background-hover: var(--rule);
+  --keycap-secondary-text: var(--ink);
+  --keycap-secondary-border: var(--rule);
+  --keycap-secondary-border-bottom: var(--rule-strong);
+  --keycap-primary-background: var(--fold);
+  --keycap-primary-background-hover: var(--fold);
+  --keycap-primary-text: #fff;
+  --keycap-shift-text: var(--fold);
+  --keycap-shift-color: var(--fold);
+  --box-placeholder-color: var(--fold);
+  --variant-panel-background: var(--paper);
+  --variant-keycap-text: var(--ink);
+  --variant-keycap-text-active: #fff;
+  --variant-keycap-background-active: var(--fold);
 }
 
 /* ------------------------------------------------------------ pictures, links, tags */

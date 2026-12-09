@@ -1,5 +1,13 @@
 # Changelog
 
+## 1.4.0 (2026-12-09)
+
+- A visual formula editor, on the web and in every app: formulas are typeset in the note as you write them, with no LaTeX to type. Type `/` for a fraction, `^` for a power, `_` for a subscript, `sqrt` for a root and `pi` or `alpha` for Greek letters, or pick fractions, powers, roots, absolute values, sums, integrals, limits, matrices and words from the bar under the formula, with symbols in five groups: basic, Greek, calculus, sets and logic, and arrows. The arrow keys move into and out of a formula, `Enter` or `Esc` finishes it, and a formula left empty goes away.
+- On a phone or tablet, formulas get a keyboard of their own in DogEar's colours, with numbers, functions, symbols and Greek letters, and the formula's buttons above it.
+- Formulas are still saved as LaTeX that KaTeX and Joplin understand. **LaTeX** in a formula's bar switches to its source, typeset as you type, and a formula the visual editor can't show opens as LaTeX, kept exactly as written. A formula you open and don't change is never rewritten.
+- Android: notes open without a white flash. The page has the note's paper colour while it loads and shows once it's drawn, and a spare editor is kept ready, so notes open sooner too.
+- Android: Back closes the formula keyboard before it closes the note, and a note's editor is let go when you leave the note (it used to stay in memory).
+
 ## 1.3.0 (2026-12-07)
 
 - Apps for the iPhone, iPad and Mac (iOS 18 and macOS 15 or newer), attached to each release as `DogEar-<version>.ipa` and `DogEar-<version>-mac.zip`. They do everything the web app does: notebooks inside notebooks, the rich-text and Markdown editors, reading mode, live editing with cursors, dog-ears, tags, search, links between notes and the notes that link back, pictures and files, version history, sharing, the trash, your account and two-step sign-in, and people and security for admins. Notes are kept on the device and synced both ways, so everything works offline. The Mac app has a formatting toolbar, menus with keyboard shortcuts and its own Settings window. They're unsigned for now: see [apple/README.md](apple/README.md) for installing them, and for turning on signing (Developer ID for the Mac, TestFlight for the iPhone) with a few `gh secret set` commands.

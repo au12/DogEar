@@ -74,6 +74,8 @@ export type Outgoing =
   | { type: 'upload'; rid: number; name: string; mime: string; data: string }
   | { type: 'message'; text: string }
   | { type: 'focus'; focused: boolean }
+  /** A formula is being edited (its keyboard is up): Back should close it first. */
+  | { type: 'formula'; editing: boolean }
   | { type: 'toolbar'; state: ToolbarSnapshot | null }
   | { type: 'signedOut' }
   | { type: 'ws:open'; sid: number; url: string }

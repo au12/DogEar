@@ -102,6 +102,12 @@ body {
   min-height: 100vh;
   overscroll-behavior-y: contain;
 }
+/* Until the app says how the note looks, the page is see-through and the app's own paper (in
+   the right colour) shows behind it, instead of a page of the wrong colour flashing past. */
+:root:not([data-theme]),
+:root:not([data-theme]) body {
+  background: transparent;
+}
 
 /* On a screen wider than the note: at the left, or in the middle (the app's settings). */
 :root {

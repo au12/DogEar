@@ -18,7 +18,7 @@
 ## Why DogEar
 
 - **No Markdown to type.** Write the way you would in Evernote: a toolbar (on a phone, a bar above the keyboard) for bold, headings, checklists, lists, quotes, links, tables, pictures and formulas, and what you see is the note. It's saved as plain Markdown, and what the editor has no button for (HTML, front matter and the like) is kept exactly as it was written. If you'd rather type Markdown, **Edit as Markdown** in a note's menu switches to a Markdown editor (on that device, until you switch back).
-- **Math.** Write formulas in LaTeX, `$…$` inside a line or `$$…$$` on their own, and see them typeset as you write, in the reading view and on the phone. The formula editor has keys for fractions, roots, powers and Greek letters. Joplin notes with math come across as they are.
+- **Math, without LaTeX.** Formulas are typeset in the note as you write them. Type `/` for a fraction, `^` for a power, `sqrt` for a root and `pi` or `alpha` for Greek letters, or pick fractions, roots, sums, integrals, limits, matrices and symbols from the bar under the formula; on a phone or tablet, formulas get a keyboard of their own. They're saved as LaTeX, `$…$` inside a line and `$$…$$` on their own, so they show in the reading view, in every app and in Joplin, and **LaTeX** opens a formula's source if you'd rather type it. Joplin notes with math come across as they are.
 - **Apps for Android, iPhone, iPad and Mac.** Native apps that keep your notes on the device for offline use, with the same editor and live editing, and everything the web app does. See [Android app](#android-app) and [iPhone, iPad and Mac](#iphone-ipad-and-mac).
 - **Your notes are files.** Every note is a Markdown file named after its title, in a folder for its notebook: `notes/adam/Work/Quote checklist.md`. Open them in any editor, over SMB, in VS Code or Obsidian, and DogEar picks up the change, even in a note someone has open. Your notes never live in a database, so a corrupt database can't take them with it.
 - **Write together, live.** Share a notebook and you both type in the same note at the same time, with each other's cursor and name, like Google Docs. Edits are merged character by character, so nobody's typing is lost and there are no conflict copies.
@@ -37,7 +37,7 @@
 | ![Editing offline](docs/screenshots/desktop-offline.jpg) | ![Dark mode](docs/screenshots/desktop-dark.jpg) |
 | Offline: kept on the device, sent when you're back | Dark mode |
 | ![A note with formulas](docs/screenshots/desktop-math.jpg) | ![People and security](docs/screenshots/desktop-people.jpg) |
-| Formulas in LaTeX, typeset as you write | People, invites and two-step sign-in |
+| Formulas, typeset as you write them: no LaTeX needed | People, invites and two-step sign-in |
 
 <p align="center">
   <img src="docs/screenshots/mobile-list.jpg" width="19%" alt="All notes on a phone">
@@ -55,7 +55,7 @@ DogEar was written to replace Joplin for a household. Here's the honest comparis
 |---|---|---|
 | Where notes live | `.md` files named after their titles, in a folder per notebook | A database; files only when you export |
 | Writing | A rich-text editor (no Markdown needed), or a Markdown editor | A Markdown editor with a preview, or a rich-text editor |
-| Math | LaTeX, typeset as you write | LaTeX, in the preview |
+| Math | A visual formula editor, typeset as you write (LaTeX if you want it) | LaTeX, in the preview |
 | Two people in one note | Live, with cursors, like Google Docs | Shared notebooks sync, but edits made at the same time become conflict copies |
 | Editing files outside the app | Yes, and the change shows up in the app | Only through an export and import |
 | Offline | The apps and the installed web app keep your notes on the device | Native apps, fully offline |
@@ -126,6 +126,7 @@ On your phone, download `DogEar-<version>.apk` from the [latest release](https:/
 
 - Your notes are kept on the phone, so they open and can be written in with no signal. Changes sync both ways when you're back, merged with whatever changed meanwhile. (Settings can keep only the notes you've opened instead.)
 - The same editor as the web app, with a formatting bar above the keyboard: checklists, lists, links, pictures and formulas, text styles under **T**, and tables, dividers, code, quotes and links to other notes under **+**.
+- A formula keyboard for math: fractions, powers, roots, functions, symbols and Greek letters, typeset as you tap them.
 - Write in a note at the same time as someone else, with their cursor.
 - Pictures from the phone, scaled to a sensible size before they're uploaded.
 - Share text or a link from any app to make a note of it, or long-press the app icon for **New note**.
@@ -135,7 +136,7 @@ If your server asks everyone to use two-step sign-in, set it up on the web first
 
 <p align="center">
   <img src="docs/screenshots/android-editor-math.jpg" width="24%" alt="The Diffraction limit note on a phone, with its formulas typeset">
-  <img src="docs/screenshots/android-editor-formula.jpg" width="24%" alt="Editing a formula on a phone, with keys for fractions, roots and symbols">
+  <img src="docs/screenshots/android-editor-formula.jpg" width="24%" alt="Editing a formula on a phone: typeset as it's written, with the formula keyboard below it">
   <img src="docs/screenshots/android-editor-toolbar.jpg" width="24%" alt="Writing a checklist on a phone, with the formatting bar and text styles above the keyboard">
   <img src="docs/screenshots/android-editor-dark.jpg" width="24%" alt="A note with a table and code in dark mode on a phone">
 </p>
@@ -263,7 +264,7 @@ If you ever lose the app data folder, your notes are untouched. Create the accou
 | `/` | Search |
 | `Ctrl B` / `Ctrl I` / `Ctrl E` | Bold, italic, code |
 | `Ctrl Shift X` / `Ctrl Shift H` | Strikethrough, highlight |
-| `Ctrl Shift M` | Formula |
+| `Ctrl Shift M` | A formula (in the rich-text editor, `Enter` or `Esc` finishes it) |
 | `Ctrl Enter` | Tick or untick a checkbox |
 | `Ctrl Shift 9` / `8` / `7` | Checklist, bulleted list, numbered list (rich-text editor) |
 | `Ctrl Alt 1` / `2` / `3`, `Ctrl Alt 0` | Title, heading, subheading, back to text (rich-text editor; in the Markdown editor, `Ctrl Alt H` cycles headings) |
@@ -285,7 +286,7 @@ npm run build:mobile # the note editor for the Android app (see android/README.m
 npm run build:apple  # the note editor for the iPhone, iPad and Mac apps (see apple/README.md)
 ```
 
-The server is Node 22 with Fastify, Hocuspocus and Yjs for live editing, and SQLite through better-sqlite3. The web app is Preact, with ProseMirror for the rich-text editor and CodeMirror 6 for the Markdown one; formulas are typeset with KaTeX. The Android app is Kotlin and Jetpack Compose, and the iPhone, iPad and Mac apps are SwiftUI on a plain-Foundation data layer, all with the same rich-text editor in a web view. `scripts/demo-notes.sh` writes the demo library used for the screenshots.
+The server is Node 22 with Fastify, Hocuspocus and Yjs for live editing, and SQLite through better-sqlite3. The web app is Preact, with ProseMirror for the rich-text editor and CodeMirror 6 for the Markdown one; formulas are typeset with KaTeX and edited with MathLive. The Android app is Kotlin and Jetpack Compose, and the iPhone, iPad and Mac apps are SwiftUI on a plain-Foundation data layer, all with the same rich-text editor in a web view. `scripts/demo-notes.sh` writes the demo library used for the screenshots.
 
 The rich-text editor never owns the note: the Markdown is the note, and the editor shows it, changes only the blocks you edit, and writes everything else back as it was. Its tests are mostly generated: random Markdown is opened, edited with random keystrokes and commands while random edits arrive from someone else, and after every step what's on screen has to match what the saved Markdown would show when opened again. `FUZZ_RUNS=2000 npm test` runs more of them.
 

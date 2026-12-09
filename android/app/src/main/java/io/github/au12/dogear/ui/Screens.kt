@@ -78,6 +78,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.platform.LocalContext
@@ -319,7 +320,7 @@ fun TrashPreviewScreen(repo: Repo, nav: Nav, item: TrashItem, snackbar: Snackbar
     }
     val bridge = remember(item.id) {
         if (item.kind != "note") null
-        else EditorBridge(context, repo.api) { e ->
+        else EditorBridge(context, repo.api, (if (dark) DarkPaper else LightPaper).paper.toArgb()) { e ->
             if (e is EditorEvent.OpenLink && Uri.parse(e.href).scheme in setOf("http", "https", "mailto")) {
                 runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(e.href))) }
             }

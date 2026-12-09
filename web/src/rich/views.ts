@@ -1,7 +1,8 @@
 import type { Node as PMNode } from 'prosemirror-model';
-import { NodeSelection, Plugin, PluginKey, TextSelection } from 'prosemirror-state';
+import { NodeSelection, Plugin, PluginKey, Selection, TextSelection } from 'prosemirror-state';
 import { Decoration, DecorationSet, type EditorView, type NodeView } from 'prosemirror-view';
 import { schema, wikiLabel, wikiTarget } from './schema';
+import { type Entry, MathEdit } from './mathedit';
 
 export interface ViewHooks {
   resolveSrc: (src: string) => string | null;
@@ -23,36 +24,59 @@ function el<K extends keyof HTMLElementTagNameMap>(tag: K, cls?: string, text?: 
 
 // ---------------------------------------------------------------- math
 
-/** One-tap inserts for the math editor, so formulas don't need a full keyboard. */
-const MATH_KEYS: Array<[label: string, insert: string, caret?: number]> = [
-  ['a/b', '\\frac{}{}', 6],
-  ['√', '\\sqrt{}', 6],
-  ['x²', '^{2}'],
-  ['xⁿ', '^{}', 2],
-  ['xₙ', '_{}', 2],
-  ['×', '\\times '],
-  ['·', '\\cdot '],
-  ['±', '\\pm '],
-  ['≈', '\\approx '],
-  ['≤', '\\le '],
-  ['≥', '\\ge '],
-  ['≠', '\\ne '],
-  ['π', '\\pi '],
-  ['θ', '\\theta '],
-  ['Δ', '\\Delta '],
-  ['μ', '\\mu '],
-  ['Ω', '\\Omega '],
-  ['∑', '\\sum_{}^{}', 6],
-  ['∫', '\\int_{}^{}', 6],
-  ['∞', '\\infty '],
-  ['( )', '\\left(  \\right)', 7],
-];
+/**
+ * How a formula came to be selected, which decides what happens: tapped or arrowed into, it
+ * opens to be edited (with the caret where it was tapped, or on the side it was entered from);
+ * selected on the way to deleting it, by undo, or by dropping it, it's only highlighted.
+ */
+type Intent = { kind: 'arrow'; side: 'start' | 'end' } | { kind: 'point'; x: number; y: number } | { kind: 'quiet' };
+
+const intents = new WeakMap<EditorView, { intent: Intent; at: number }>();
+
+/** Says how the next formula selected is meant (null: nothing in particular). */
+export function noteIntent(view: EditorView, intent: Intent | null): void {
+  if (intent) intents.set(view, { intent, at: Date.now() });
+  else intents.delete(view);
+}
+
+function takeIntent(view: EditorView): Intent | null {
+  const i = intents.get(view);
+  intents.delete(view);
+  // A formula is selected in the same moment as the key or tap that selects it.
+  return i && Date.now() - i.at < 200 ? i.intent : null;
+}
+
+/** Notes which way the caret is going, for the formula it may land on. */
+export function mathIntents(): Plugin {
+  return new Plugin({
+    props: {
+      handleKeyDown(view, e) {
+        const k = e.key;
+        const mod = e.metaKey || e.ctrlKey;
+        if (k === 'ArrowLeft' || k === 'ArrowUp') noteIntent(view, { kind: 'arrow', side: 'end' });
+        else if (k === 'ArrowRight' || k === 'ArrowDown') noteIntent(view, { kind: 'arrow', side: 'start' });
+        else if (k === 'Backspace' || k === 'Delete' || (mod && /^[zy]$/i.test(k))) noteIntent(view, { kind: 'quiet' });
+        else noteIntent(view, null);
+        return false;
+      },
+      handleDOMEvents: {
+        mousedown(view) {
+          noteIntent(view, null);
+          return false;
+        },
+      },
+      handleDrop(view) {
+        noteIntent(view, { kind: 'quiet' });
+        return false;
+      },
+    },
+  });
+}
 
 class MathView implements NodeView {
   dom: HTMLElement;
   private preview: HTMLElement;
-  private panel: HTMLElement | null = null;
-  private input: HTMLTextAreaElement | null = null;
+  private edit: MathEdit | null = null;
   private tex = '';
 
   constructor(
@@ -67,19 +91,30 @@ class MathView implements NodeView {
     this.dom.appendChild(this.preview);
     this.render(node.attrs.tex);
     this.dom.addEventListener('mousedown', (e) => {
-      if (this.panel?.contains(e.target as Node)) return;
+      if (this.edit) {
+        // Around the math field (not in it): stay in the formula.
+        if (!this.edit.contains(e.target)) e.preventDefault();
+        return;
+      }
+      if (e.button !== 0) return;
       e.preventDefault();
       const pos = this.getPos();
       if (pos === undefined || !this.view.editable) return;
+      const sel = this.view.state.selection;
+      if (sel instanceof NodeSelection && sel.from === pos) {
+        // Already selected (on the way to being deleted, say): open it.
+        this.open({ x: e.clientX, y: e.clientY });
+        return;
+      }
+      noteIntent(this.view, { kind: 'point', x: e.clientX, y: e.clientY });
       this.view.dispatch(this.view.state.tr.setSelection(NodeSelection.create(this.view.state.doc, pos)));
-      this.view.focus();
     });
   }
 
   private render(tex: string) {
     this.tex = tex;
     if (!tex.trim()) {
-      this.preview.textContent = this.block ? 'Tap to write math' : 'math';
+      this.preview.textContent = this.block ? 'Empty formula' : 'formula';
       this.preview.classList.add('math-empty');
       return;
     }
@@ -89,108 +124,101 @@ class MathView implements NodeView {
 
   update(node: PMNode) {
     if (node.type !== this.node.type) return false;
+    const display = !!node.attrs.display !== !!this.node.attrs.display;
     this.node = node;
-    if (node.attrs.tex !== this.tex) this.render(node.attrs.tex);
-    if (this.input && this.input.value !== node.attrs.tex) this.input.value = node.attrs.tex;
+    const tex = String(node.attrs.tex ?? '');
+    if (this.edit?.editing) this.edit.changedElsewhere(tex);
+    else if (tex !== this.tex || display) this.render(tex);
     return true;
   }
 
   selectNode() {
     this.dom.classList.add('selected');
-    if (this.view.editable) this.open();
+    if (!this.view.editable) return;
+    const intent = takeIntent(this.view);
+    if (intent?.kind === 'quiet') return;
+    this.open(intent?.kind === 'arrow' ? { side: intent.side } : intent?.kind === 'point' ? { x: intent.x, y: intent.y } : { side: 'end' });
   }
 
   deselectNode() {
     this.dom.classList.remove('selected');
-    this.close();
+    this.stopEditing();
   }
 
+  private open(entry: Entry) {
+    if (this.edit?.editing) return;
+    this.edit = new MathEdit(
+      {
+        view: this.view,
+        dom: this.dom,
+        preview: this.preview,
+        display: this.block || !!this.node.attrs.display,
+        block: this.block,
+        tex: () => String(this.node.attrs.tex ?? ''),
+        commit: (tex) => this.commit(tex),
+        leave: (side, focus) => this.leave(side, focus),
+        remove: () => this.remove(),
+        render: (tex) => this.render(tex),
+        typeset: this.hooks.typeset,
+      },
+      entry,
+    );
+  }
+
+  private stopEditing() {
+    const e = this.edit;
+    this.edit = null;
+    e?.close();
+  }
+
+  /** The formula as it's typed, into the note (so everyone editing it sees it too). Only the
+   * formula's attribute changes: the selection (and so the open editor) stays as it is. */
   private commit(tex: string) {
     const pos = this.getPos();
-    if (pos === undefined) return;
-    const tr = this.view.state.tr.setNodeMarkup(pos, undefined, { ...this.node.attrs, tex });
-    tr.setSelection(NodeSelection.create(tr.doc, pos));
-    this.view.dispatch(tr);
+    if (pos === undefined || tex === this.node.attrs.tex || this.view.isDestroyed) return;
+    if (this.view.state.doc.nodeAt(pos) !== this.node) return;
+    this.view.dispatch(this.view.state.tr.setNodeAttribute(pos, 'tex', tex));
   }
 
-  private done() {
+  /** The caret next to the formula: before or after it, in the text (a new line if there's none). */
+  private leave(side: 'before' | 'after', focus: boolean) {
     const pos = this.getPos();
     if (pos === undefined) return;
     const { state } = this.view;
-    if (!this.tex.trim()) {
-      // An empty formula goes away.
-      this.view.dispatch(state.tr.delete(pos, pos + this.node.nodeSize));
-      this.view.focus();
-      return;
-    }
-    const after = pos + this.node.nodeSize;
     let tr = state.tr;
-    if (this.block && (after >= state.doc.content.size || !state.doc.resolve(after).nodeAfter?.isTextblock)) tr = tr.insert(after, N.paragraph.create());
-    tr.setSelection(TextSelection.near(tr.doc.resolve(Math.min(tr.doc.content.size, after + (this.block ? 1 : 0)))));
+    const after = pos + this.node.nodeSize;
+    if (!this.block) {
+      tr.setSelection(TextSelection.create(tr.doc, side === 'after' ? after : pos));
+    } else {
+      const before = side === 'before' ? Selection.findFrom(tr.doc.resolve(pos), -1, true) : null;
+      if (before) tr.setSelection(before);
+      else {
+        if (after >= tr.doc.content.size || !tr.doc.resolve(after).nodeAfter?.isTextblock) tr = tr.insert(after, N.paragraph.create());
+        tr.setSelection(TextSelection.create(tr.doc, after + 1));
+      }
+    }
+    this.view.dispatch(tr.scrollIntoView());
+    if (focus) this.view.focus();
+  }
+
+  private remove() {
+    const pos = this.getPos();
+    if (pos === undefined) return;
+    const { state } = this.view;
+    const end = pos + this.node.nodeSize;
+    let tr = state.tr;
+    // A note is never left with nothing in it: the last formula becomes an empty line.
+    if (this.block && state.doc.childCount === 1) tr = tr.replaceWith(pos, end, N.paragraph.create());
+    else tr = tr.delete(pos, end);
+    const at = tr.doc.resolve(Math.min(tr.mapping.map(pos, -1), tr.doc.content.size));
+    const sel = Selection.findFrom(at, -1, true) ?? Selection.findFrom(at, 1, true);
+    if (sel) tr.setSelection(sel);
     this.view.dispatch(tr.scrollIntoView());
     this.view.focus();
   }
 
-  private open() {
-    if (this.panel) return;
-    const panel = el('span', 'math-panel');
-    panel.contentEditable = 'false';
-    const input = el('textarea', 'math-input');
-    input.value = this.node.attrs.tex;
-    input.rows = this.block ? 3 : 1;
-    input.placeholder = 'LaTeX, for example \\frac{47}{C_f \\sqrt{Mp}}';
-    input.spellcheck = false;
-    input.autocapitalize = 'off';
-    input.setAttribute('autocorrect', 'off');
-    input.setAttribute('aria-label', 'Formula in LaTeX');
-    input.addEventListener('input', () => this.commit(input.value));
-    input.addEventListener('keydown', (e) => {
-      if (e.key === 'Escape' || (e.key === 'Enter' && (!this.block || e.metaKey || e.ctrlKey))) {
-        e.preventDefault();
-        this.done();
-      }
-    });
-    const keys = el('span', 'math-keys');
-    for (const [label, insert, caret] of MATH_KEYS) {
-      const b = el('button', 'math-key', label);
-      b.type = 'button';
-      b.addEventListener('mousedown', (e) => e.preventDefault());
-      b.addEventListener('click', () => {
-        const s = input.selectionStart ?? input.value.length;
-        const t = input.selectionEnd ?? s;
-        input.value = input.value.slice(0, s) + insert + input.value.slice(t);
-        const at = s + (caret ?? insert.length);
-        input.setSelectionRange(at, at);
-        input.focus();
-        this.commit(input.value);
-      });
-      keys.appendChild(b);
-    }
-    const ok = el('button', 'math-done', 'Done');
-    ok.type = 'button';
-    ok.addEventListener('mousedown', (e) => e.preventDefault());
-    ok.addEventListener('click', () => this.done());
-    const row = el('span', 'math-panel-row');
-    row.append(input, ok);
-    panel.append(row, keys);
-    this.dom.appendChild(panel);
-    this.panel = panel;
-    this.input = input;
-    requestAnimationFrame(() => {
-      input.focus();
-      input.setSelectionRange(input.value.length, input.value.length);
-      panel.scrollIntoView?.({ block: 'nearest' });
-    });
-  }
-
-  private close() {
-    this.panel?.remove();
-    this.panel = null;
-    this.input = null;
-  }
-
   stopEvent(e: Event) {
-    return !!this.panel && this.panel.contains(e.target as Node);
+    return !!this.edit?.editing && (this.edit.contains(e.target) || e.type.startsWith('mouse') || e.type.startsWith('pointer') || e.type.startsWith('touch'));
   }
 
   ignoreMutation() {
@@ -198,7 +226,7 @@ class MathView implements NodeView {
   }
 
   destroy() {
-    this.close();
+    this.stopEditing();
   }
 }
 

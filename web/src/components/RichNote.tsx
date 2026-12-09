@@ -269,6 +269,8 @@ export function RichArea({ live, note, hooks }: { live: LiveDoc; note: Note; hoo
     // As in the Markdown editor: Ctrl K adds a link (instead of opening search), Ctrl Shift M a formula.
     dom.addEventListener('keydown', (e) => {
       if (!(e.metaKey || e.ctrlKey) || e.altKey) return;
+      // Keys typed in a formula are the formula's.
+      if ((e.target as Element | null)?.closest?.('.math-node')) return;
       const key = e.key.toLowerCase();
       if (key === 'k' && !e.shiftKey) {
         e.preventDefault();

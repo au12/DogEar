@@ -11,7 +11,8 @@ import type { Awareness } from 'y-protocols/awareness';
 import { type BlockInfo, isBlank, type Model as ParsedModel, parseDocument, serializePlain, serializeWithRanges } from './markdown';
 import { COMMANDS, type ToolbarState, toolbarState } from './commands';
 import { keys } from './input';
-import { hashtags, linkBubble, nodeViews, type ViewHooks } from './views';
+import { hashtags, linkBubble, mathIntents, nodeViews, noteIntent, type ViewHooks } from './views';
+import { currentMathEdit, preloadMathLive } from './mathedit';
 import { autoLinks, joinLists, REMOTE, tidy } from './plugins';
 import { schema } from './schema';
 
@@ -407,6 +408,7 @@ export function createRichEditor(opts: RichEditorOptions): RichEditor {
   };
 
   const plugins: Plugin[] = [
+    mathIntents(),
     ...keys(),
     history({ newGroupDelay: 600 }),
     gapCursor(),
@@ -653,15 +655,20 @@ export function createRichEditor(opts: RichEditorOptions): RichEditor {
   opts.awareness?.on('change', updatePeers);
 
   opts.onState?.(toolbarState(view.state));
+  // The formula editor is big: it loads while nothing else is going on, so a formula opens at once.
+  if (!readOnly) preloadMathLive();
 
   return {
     view,
     exec(name, args = {}) {
       const make = COMMANDS[name];
       if (!make || readOnly) return false;
+      // Undoing back to a formula selects it without opening it.
+      noteIntent(view, name === 'undo' || name === 'redo' ? { kind: 'quiet' } : null);
       try {
         const ok = make(args)(view.state, view.dispatch, view);
-        view.focus();
+        // A formula just put in is being typed (the keyboard is the formula's).
+        if (!currentMathEdit()?.editing) view.focus();
         return ok;
       } catch (e) {
         console.warn(`dogear: ${name} failed`, e);
@@ -671,6 +678,7 @@ export function createRichEditor(opts: RichEditorOptions): RichEditor {
     setReadOnly(ro) {
       readOnly = ro;
       view.setProps({ editable: () => !readOnly });
+      if (!ro) preloadMathLive();
     },
     markdown: () => serialize(view.state.doc).text,
     debug: () => {
@@ -681,7 +689,9 @@ export function createRichEditor(opts: RichEditorOptions): RichEditor {
       });
       return out;
     },
-    focus: () => view.focus(),
+    focus: () => {
+      if (!currentMathEdit()?.editing) view.focus();
+    },
     destroy() {
       destroyed = true;
       ytext?.unobserve(observer);
