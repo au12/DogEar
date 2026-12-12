@@ -5,6 +5,15 @@ name: Build and publish
 # no git tag yet also publishes the versioned image tags and creates the GitHub release and
 # tag, with the apps attached (DogEar-<version>.apk, DogEar-<version>.ipa and
 # DogEar-<version>-mac.zip).
+#
+# To keep runs short:
+# - Jobs only run for what a push changed: the image for the server and web app, the Android
+#   jobs for android/ and the note editor, the Apple jobs for apple/ and the note editor (see
+#   the "What changed" steps). A release, or a run started by hand, runs everything.
+# - The release waits for the builds (image, APK, Apple apps), not for the slow tests on an
+#   emulator and simulators, which go on running and report a problem after the fact.
+# - The iPad simulator test runs only for a release or a run started by hand; the iPhone one
+#   covers the same code on every push.
 on:
   push:
     branches: [main]
@@ -14,6 +23,7 @@ on:
 permissions:
   contents: write
   packages: write
+  pull-requests: read  # what a pull request changed (the "What changed" steps)
 
 # A newer push to the same branch replaces a run that's still going (Mac runners are scarce). A
 # release whose run is replaced is made by the next run, as its version has no tag yet.
@@ -29,8 +39,51 @@ jobs:
       minor: ${{ steps.v.outputs.minor }}
       major: ${{ steps.v.outputs.major }}
       release: ${{ steps.v.outputs.release }}
+      image: ${{ steps.run.outputs.image }}
+      android: ${{ steps.run.outputs.android }}
+      apple: ${{ steps.run.outputs.apple }}
+      iosdevices: ${{ steps.run.outputs.iosdevices }}
     steps:
       - uses: actions/checkout@v4
+      - name: What changed (for the image)
+        id: server
+        uses: dorny/paths-filter@v3
+        with:
+          predicate-quantifier: every
+          filters: |
+            image:
+              - '**'
+              - '!apple/**'
+              - '!android/**'
+              - '!mobile/**'
+              - '!vite.mobile.config.ts'
+              - '!docs/**'
+              - '!unraid/**'
+              - '!branding/**'
+              - '!**/*.md'
+      - name: What changed (for the apps)
+        id: apps
+        uses: dorny/paths-filter@v3
+        with:
+          # The note editor in the apps is mobile/editor, which uses the web app's code.
+          filters: |
+            common: &common
+              - 'mobile/**'
+              - 'web/src/**'
+              - 'shared/**'
+              - 'package.json'
+              - 'package-lock.json'
+              - 'vite.mobile.config.ts'
+              - 'tsconfig*.json'
+              - 'scripts/demo-notes.sh'
+              - 'VERSION'
+              - '.github/workflows/**'
+            android:
+              - *common
+              - 'android/**'
+            apple:
+              - *common
+              - 'apple/**'
       - uses: actions/setup-node@v4
         with:
           node-version: 22
@@ -56,10 +109,28 @@ jobs:
           else
             echo "release=false" >> "$GITHUB_OUTPUT"
           fi
+      - name: Decide which jobs run
+        id: run
+        env:
+          ALL: ${{ steps.v.outputs.release == 'true' || github.event_name == 'workflow_dispatch' }}
+          IMAGE: ${{ steps.server.outputs.image }}
+          ANDROID: ${{ steps.apps.outputs.android }}
+          APPLE: ${{ steps.apps.outputs.apple }}
+        run: |
+          if [ "$ALL" = true ]; then
+            IMAGE=true; ANDROID=true; APPLE=true
+            echo 'iosdevices=["iphone","ipad"]' >> "$GITHUB_OUTPUT"
+          else
+            echo 'iosdevices=["iphone"]' >> "$GITHUB_OUTPUT"
+          fi
+          echo "image=$IMAGE" >> "$GITHUB_OUTPUT"
+          echo "android=$ANDROID" >> "$GITHUB_OUTPUT"
+          echo "apple=$APPLE" >> "$GITHUB_OUTPUT"
+          echo "Runs: image=$IMAGE android=$ANDROID apple=$APPLE"
 
   image:
     needs: test
-    if: github.event_name != 'pull_request'
+    if: github.event_name != 'pull_request' && needs.test.outputs.image == 'true'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -96,6 +167,7 @@ jobs:
 
   android:
     needs: test
+    if: needs.test.outputs.android == 'true'
     runs-on: ubuntu-latest
     outputs:
       signed: ${{ steps.key.outputs.signed }}
@@ -149,6 +221,7 @@ jobs:
   # and sync, then a few thousand random taps and swipes (crashes and hangs fail it).
   android-device:
     needs: test
+    if: needs.test.outputs.android == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 50
     steps:
@@ -236,15 +309,61 @@ jobs:
             android/app/build/reports/androidTests/
           retention-days: 14
 
-  # The Mac app: the data layer's tests against a real server, then the app against a server
-  # with the demo notes (sign in, read, write, check the server got it, screenshots), then the
-  # iPhone and Mac builds that go in releases.
-  apple-mac:
+  # The iPhone and Mac builds that go in releases (on a runner of their own, so a release
+  # doesn't wait for the tests).
+  apple-build:
     needs: test
+    if: needs.test.outputs.apple == 'true'
     runs-on: macos-26
-    timeout-minutes: 60
+    timeout-minutes: 45
     outputs:
       signed: ${{ steps.builds.outputs.signed }}
+    env:
+      VERSION: ${{ needs.test.outputs.version }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - name: Build the note editor
+        run: |
+          npm ci --no-audit --no-fund --ignore-scripts
+          npm run build:apple
+      - name: Generate the Xcode project
+        working-directory: apple
+        run: |
+          xcodebuild -version
+          brew install xcodegen
+          xcodegen generate
+      - name: Build the apps for release
+        id: builds
+        working-directory: apple
+        env:
+          BUILD_NUMBER: ${{ github.run_number }}
+          # Signing (optional, see apple/README.md): Developer ID and notarization for the Mac,
+          # TestFlight for the iPhone and iPad (releases only).
+          APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+          APPLE_API_KEY_ID: ${{ secrets.APPLE_API_KEY_ID }}
+          APPLE_API_ISSUER_ID: ${{ secrets.APPLE_API_ISSUER_ID }}
+          APPLE_API_KEY_P8: ${{ secrets.APPLE_API_KEY_P8 }}
+          UPLOAD_TESTFLIGHT: ${{ needs.test.outputs.release }}
+        run: sh scripts/release-builds.sh
+      - uses: actions/upload-artifact@v4
+        with:
+          name: apple-apps
+          path: |
+            DogEar-*.ipa
+            DogEar-*-mac.zip
+          retention-days: 30
+
+  # The Mac app: the data layer's tests against a real server, then the app against a server
+  # with the demo notes (sign in, read, write, check the server got it, screenshots).
+  apple-mac:
+    needs: test
+    if: needs.test.outputs.apple == 'true'
+    runs-on: macos-26
+    timeout-minutes: 60
     env:
       VERSION: ${{ needs.test.outputs.version }}
     steps:
@@ -290,26 +409,6 @@ jobs:
       - name: Collect the screenshots
         if: always()
         run: sh apple/scripts/ci-results.sh mac
-      - name: Build the apps for release
-        id: builds
-        working-directory: apple
-        env:
-          BUILD_NUMBER: ${{ github.run_number }}
-          # Signing (optional, see apple/README.md): Developer ID and notarization for the Mac,
-          # TestFlight for the iPhone and iPad (releases only).
-          APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
-          APPLE_API_KEY_ID: ${{ secrets.APPLE_API_KEY_ID }}
-          APPLE_API_ISSUER_ID: ${{ secrets.APPLE_API_ISSUER_ID }}
-          APPLE_API_KEY_P8: ${{ secrets.APPLE_API_KEY_P8 }}
-          UPLOAD_TESTFLIGHT: ${{ needs.test.outputs.release }}
-        run: sh scripts/release-builds.sh
-      - uses: actions/upload-artifact@v4
-        with:
-          name: apple-apps
-          path: |
-            DogEar-*.ipa
-            DogEar-*-mac.zip
-          retention-days: 30
       - name: Publish what a failed run showed (branch "ci-apple-failure-mac")
         if: failure() && github.ref == 'refs/heads/main' && github.event_name == 'push' && hashFiles('shots-apple/*') != ''
         run: |
@@ -338,15 +437,16 @@ jobs:
 
   # The iPhone and iPad app on simulators (one each, on runners of their own: a simulator's
   # first start is slow, and two on one runner slow each other down), against a server with the
-  # demo notes.
+  # demo notes. The iPad runs only for a release or a run started by hand.
   apple-ios:
     needs: test
+    if: needs.test.outputs.apple == 'true'
     runs-on: macos-26
     timeout-minutes: 60
     strategy:
       fail-fast: false
       matrix:
-        device: [iphone, ipad]
+        device: ${{ fromJSON(needs.test.outputs.iosdevices) }}
     env:
       VERSION: ${{ needs.test.outputs.version }}
     steps:
@@ -420,10 +520,11 @@ jobs:
           retention-days: 14
 
   # The Apple apps' screenshots, on the "screenshots-apple" branch (used by the README), when
-  # both test jobs passed. (A failed job keeps what it saw on ci-apple-failure-mac or -ios.)
+  # all the test jobs passed, iPad included (so for a release or a run started by hand). (A
+  # failed job keeps what it saw on ci-apple-failure-mac or -ios.)
   apple-screenshots:
-    needs: [apple-mac, apple-ios]
-    if: github.ref == 'refs/heads/main' && github.event_name == 'push'
+    needs: [test, apple-mac, apple-ios]
+    if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request' && contains(needs.test.outputs.iosdevices, 'ipad')
     runs-on: ubuntu-latest
     steps:
       - uses: actions/download-artifact@v4
@@ -446,7 +547,7 @@ jobs:
           git push -qf "https://x-access-token:${{ secrets.GITHUB_TOKEN }}@github.com/${GITHUB_REPOSITORY}.git" "$branch"
 
   release:
-    needs: [test, image, android, apple-mac, apple-ios]
+    needs: [test, image, android, apple-build]
     if: needs.test.outputs.release == 'true'
     runs-on: ubuntu-latest
     steps:
@@ -460,7 +561,7 @@ jobs:
       - name: Release notes
         run: |
           cp docs/release-notes.md "$RUNNER_TEMP/notes.md"
-          if [ "${{ needs.apple-mac.outputs.signed }}" != "true" ]; then
+          if [ "${{ needs.apple-build.outputs.signed }}" != "true" ]; then
             printf '\n> The iPhone and iPad app (`.ipa`) is unsigned: install it with AltStore or Sideloadly, which sign it with your Apple ID. The Mac app is not notarized: the first time, open it from System Settings, Privacy & Security, Open Anyway. See [apple/README.md](https://github.com/au12/DogEar/blob/main/apple/README.md).\n' >> "$RUNNER_TEMP/notes.md"
           fi
           if [ "${{ needs.android.outputs.signed }}" != "true" ]; then

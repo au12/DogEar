@@ -52,7 +52,7 @@ swift test                                               # unit tests
 DOGEAR_TEST_SERVER=http://localhost:3643 swift test      # also against a server
 ```
 
-The server tests sign in as `alex` with the password `correct-horse-battery` (start a server with `DOGEAR_ADMIN_USER=alex DOGEAR_ADMIN_PASSWORD=correct-horse-battery`), and the UI tests expect the demo notes from `scripts/demo-notes.sh`. CI runs all of them on every push, on a Mac and on iPhone and iPad simulators; the screenshots are on the [`screenshots-apple`](https://github.com/au12/DogEar/tree/screenshots-apple) branch.
+The server tests sign in as `alex` with the password `correct-horse-battery` (start a server with `DOGEAR_ADMIN_USER=alex DOGEAR_ADMIN_PASSWORD=correct-horse-battery`), and the UI tests expect the demo notes from `scripts/demo-notes.sh`. CI runs all of them on a Mac and an iPhone simulator for every push that touches the apps, and on an iPad simulator too for each release; a release doesn't wait for them. The screenshots, updated with each release, are on the [`screenshots-apple`](https://github.com/au12/DogEar/tree/screenshots-apple) branch.
 
 ## Signing
 
