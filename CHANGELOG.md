@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.4.2 (2026-12-12)
+
+- Mac: **Check for Updates…** in the DogEar menu. If there's a newer release on GitHub, DogEar downloads it, checks it, quits, puts the new version where the old one was, and opens again, with the open note's last changes kept. It only asks for anything if DogEar is in a folder you need an administrator's password to change. If you're already up to date, it says so.
+- Mac: the app no longer runs in the App Sandbox, because a sandboxed app can't replace itself with an update. The first time 1.4.2 opens, it brings over the notes, the session and the settings the earlier version kept, so you stay signed in. (macOS may ask once whether DogEar can use data from the earlier version.) This version still has to be installed by hand once; updates after it come from **Check for Updates…**.
+
 ## 1.4.1 (2026-12-11)
 
 - Mac: the formatting toolbar is tidy at any window size. Its buttons are all the same size and evenly spaced, in groups with thin dividers between them (text styles, lists and quotes, Insert), and it's one piece, so it no longer spills into the note's own buttons or the search field. As the note's column gets narrower, the bar steps down. First the text style's name becomes an icon, then the lists move into a menu, then everything but bold and italic moves under **More formatting**, and in a very narrow window it all goes into a single **Format** menu. Menus show what's on with a check mark.

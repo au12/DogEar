@@ -145,7 +145,7 @@ If your server asks everyone to use two-step sign-in, set it up on the web first
 
 Each release has `DogEar-<version>.ipa` for the iPhone and iPad (iOS 18 or newer) and `DogEar-<version>-mac.zip` for the Mac (macOS 15 or newer, Apple silicon and Intel). They do everything the web app does, keep your notes on the device so they work offline, and edit live with everyone else.
 
-- On a Mac: the notebooks, the list and the note side by side, a formatting toolbar, menus with keyboard shortcuts, and Settings in its own window.
+- On a Mac: the notebooks, the list and the note side by side, a formatting toolbar, menus with keyboard shortcuts, Settings in its own window, and **Check for Updates…** in the DogEar menu, which installs a newer release and reopens by itself.
 - On an iPhone: one column at a time, a formatting bar above the keyboard, swipe a note to dog-ear it or move it to the trash, and **New note** when you press and hold the app icon.
 - On an iPad: all three columns, in either orientation.
 - `dogear://new?title=…&text=…` makes a note from a Shortcut.

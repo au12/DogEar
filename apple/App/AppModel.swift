@@ -29,6 +29,9 @@ final class AppModel {
             UIView.setAnimationsEnabled(false)
             #endif
         }
+        #if os(macOS)
+        if !ProcessInfo.processInfo.arguments.contains("-ui-testing") { SandboxMove.run(into: dir) }
+        #endif
         prefs = Prefs()
         try? fm.createDirectory(at: dir, withIntermediateDirectories: true)
         // The server is the copy that matters; this one (and the session) isn't backed up.
@@ -71,6 +74,45 @@ final class AppModel {
         nav.open(note: id, focus: text == nil, initialText: text, in: repo)
     }
 }
+
+#if os(macOS)
+/// Until 1.4.2 the Mac app ran in the App Sandbox, which keeps an app's files in a container of
+/// its own (~/Library/Containers/io.github.au12.dogear). It doesn't any more, since a sandboxed
+/// app can't replace itself with an update. The first time it starts outside the sandbox, it
+/// brings over what the sandboxed app kept: the notes on this Mac, the session and the settings.
+/// The container itself is left as it was.
+enum SandboxMove {
+    private static let doneKey = "movedFromSandbox"
+
+    static func run(into dir: URL) {
+        guard ProcessInfo.processInfo.environment["APP_SANDBOX_CONTAINER_ID"] == nil,
+              let id = Bundle.main.bundleIdentifier else { return }
+        let d = UserDefaults.standard
+        guard !d.bool(forKey: doneKey) else { return }
+        defer { d.set(true, forKey: doneKey) }
+        let fm = FileManager.default
+        let old = fm.homeDirectoryForCurrentUser.appendingPathComponent("Library/Containers/\(id)/Data/Library", isDirectory: true)
+        guard fm.fileExists(atPath: old.path) else { return }
+
+        // Settings, where they aren't set here already.
+        if let saved = NSDictionary(contentsOf: old.appendingPathComponent("Preferences/\(id).plist")) as? [String: Any] {
+            for (k, v) in saved where d.object(forKey: k) == nil { d.set(v, forKey: k) }
+        }
+        // The notes on this Mac and the session, unless there's something here already.
+        let oldData = old.appendingPathComponent("Application Support/DogEar", isDirectory: true)
+        let hereAlready = ((try? fm.contentsOfDirectory(atPath: dir.path)) ?? []).isEmpty == false
+        guard fm.fileExists(atPath: oldData.path), !hereAlready else { return }
+        do {
+            try? fm.removeItem(at: dir)
+            try fm.createDirectory(at: dir.deletingLastPathComponent(), withIntermediateDirectories: true)
+            try fm.copyItem(at: oldData, to: dir)
+            AppLog.info("brought the notes on this Mac over from the sandbox")
+        } catch {
+            AppLog.info("couldn't bring the notes over from the sandbox: \(error.localizedDescription)")
+        }
+    }
+}
+#endif
 
 #if os(iOS)
 /// Syncing while the app isn't open (the system decides when).

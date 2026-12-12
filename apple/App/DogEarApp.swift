@@ -25,6 +25,9 @@ struct DogEarApp: App {
                 .environment(model.nav)
                 .environment(model.prefs)
                 .onOpenURL { url in Shortcuts.handle(url) }
+                #if os(macOS)
+                .onAppear { Updater.shared.afterLaunch(model.repo) }
+                #endif
         }
         .onChange(of: phase, initial: true) { _, p in
             #if os(iOS)
@@ -40,6 +43,14 @@ struct DogEarApp: App {
         #endif
 
         #if os(macOS)
+        Window("Software Update", id: UpdateView.windowID) {
+            UpdateView()
+        }
+        .windowResizability(.contentSize)
+        .defaultPosition(.center)
+        .restorationBehavior(.disabled)
+        .commandsRemoved()
+
         Settings {
             MacSettings()
                 .environment(model.repo)
@@ -108,8 +119,15 @@ enum QuickAction {
 struct DogEarCommands: Commands {
     let model: AppModel
     @FocusedValue(\.noteActions) private var note: NoteActions?
+    @Environment(\.openWindow) private var openWindow
 
     var body: some Commands {
+        CommandGroup(after: .appInfo) {
+            Button("Check for Updates…") {
+                openWindow(id: UpdateView.windowID)
+                Updater.shared.check()
+            }
+        }
         CommandGroup(replacing: .newItem) {
             Button("New Note") { model.newNote() }
                 .keyboardShortcut("n")

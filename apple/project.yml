@@ -13,7 +13,7 @@ options:
 
 settings:
   base:
-    MARKETING_VERSION: "1.4.0"
+    MARKETING_VERSION: "1.4.2"
     CURRENT_PROJECT_VERSION: "1"
     SWIFT_VERSION: "5.0"
     SWIFT_STRICT_CONCURRENCY: minimal
@@ -77,6 +77,9 @@ targets:
         PRODUCT_NAME: DogEar
         PRODUCT_BUNDLE_IDENTIFIER: io.github.au12.dogear
         INFOPLIST_FILE: macOS/Info.plist
+        # No App Sandbox: the app updates itself (Check for Updates, in the DogEar menu) by
+        # replacing DogEar.app where it's installed, which a sandboxed app can't do. What older,
+        # sandboxed versions kept is brought over by SandboxMove in App/AppModel.swift.
         CODE_SIGN_ENTITLEMENTS: macOS/DogEar.entitlements
         ENABLE_HARDENED_RUNTIME: YES
         COMBINE_HIDPI_IMAGES: YES

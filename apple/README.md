@@ -16,6 +16,8 @@ Each [release](https://github.com/au12/DogEar/releases/latest) has `DogEar-<vers
 xattr -dr com.apple.quarantine /Applications/DogEar.app
 ```
 
+**Updating the Mac app.** Choose **Check for Updates…** in the DogEar menu. If a newer release is out, DogEar downloads it, quits, swaps it in and opens again by itself (it asks for a password only if it's in a folder you can't change without one). It needs to run from your Applications folder, or any folder of your own, rather than straight from Downloads, where macOS runs apps from a read-only copy. What happened is logged in `~/Library/Logs/DogEar/update.log`. (1.4.1 and earlier have no updater: install 1.4.2 by hand once.)
+
 The address can be `https://notes.example.com`, or `http://192.168.1.10:3643` at home; the first time you use an address on your home network, iOS and macOS ask to let DogEar find devices on your local network. If your server requires two-step sign-in, the app walks you through setting it up.
 
 ## Creating notes from elsewhere

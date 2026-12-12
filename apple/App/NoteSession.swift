@@ -79,6 +79,14 @@ final class NoteSession {
 
     private static var openSessions: [String: Weak] = [:]
 
+    /// Every open note hands its last changes to the device's copy, before the app quits.
+    static func flushAll() async {
+        let live = openSessions.values.compactMap(\.session).filter { !$0.closed }
+        guard !live.isEmpty else { return }
+        for s in live { s.controller.call("flush") }
+        try? await Task.sleep(nanoseconds: 1_500_000_000)
+    }
+
     /// The server has a note that was made here: if it's open, edit it live from now on.
     static func noteOnServer(_ id: String, repo: Repo) {
         guard let s = openSessions[id]?.session, !s.closed else { return }
