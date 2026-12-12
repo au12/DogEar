@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.4.1 (2026-12-11)
+
+- Mac: the formatting toolbar is tidy at any window size. Its buttons are all the same size and evenly spaced, in groups with thin dividers between them (text styles, lists and quotes, Insert), and it's one piece, so it no longer spills into the note's own buttons or the search field. As the note's column gets narrower, the bar steps down. First the text style's name becomes an icon, then the lists move into a menu, then everything but bold and italic moves under **More formatting**, and in a very narrow window it all goes into a single **Format** menu. Menus show what's on with a check mark.
+
 ## 1.4.0 (2026-12-09)
 
 - A visual formula editor, on the web and in every app: formulas are typeset in the note as you write them, with no LaTeX to type. Type `/` for a fraction, `^` for a power, `_` for a subscript, `sqrt` for a root and `pi` or `alpha` for Greek letters, or pick fractions, powers, roots, absolute values, sums, integrals, limits, matrices and words from the bar under the formula, with symbols in five groups: basic, Greek, calculus, sets and logic, and arrows. The arrow keys move into and out of a formula, `Enter` or `Esc` finishes it, and a formula left empty goes away.

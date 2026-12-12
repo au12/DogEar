@@ -59,6 +59,7 @@ struct NoteView: View {
     @State private var confirmTrash = false
     @State private var details = false
     @State private var photo: PhotosPickerItem?
+    @State private var columnWidth: CGFloat = 900
 
     private var note: Note? { repo.notes[id] }
     private var writable: Bool { note?.writable == true }
@@ -86,6 +87,10 @@ struct NoteView: View {
         #endif
         .toolbar { toolbar }
         .focusedSceneValue(\.noteActions, actions)
+        #if os(macOS)
+        // The formatting bar shrinks to fit the note's column.
+        .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { columnWidth = $0 }
+        #endif
     }
 
     @ViewBuilder
@@ -285,7 +290,9 @@ struct NoteView: View {
     private var toolbar: some ToolbarContent {
         #if os(macOS)
         if writable && mode == "edit" {
-            ToolbarItemGroup(placement: .automatic) { MacFormatBar(session: session) }
+            ToolbarItem(placement: .automatic) {
+                MacFormatBar(session: session, fit: .forColumn(width: columnWidth, writable: writable, peers: session?.peers.count ?? 0))
+            }
         }
         #endif
         ToolbarItemGroup(placement: .primaryAction) {
@@ -524,62 +531,218 @@ struct NoteDetails: View {
 }
 
 #if os(macOS)
-/// Formatting in a Mac's toolbar (the editor page shows none of its own there).
+/// How much of the formatting bar fits beside the note's other buttons, from roomiest to
+/// tightest. Whatever doesn't fit as a button moves into a menu, so nothing ever spills into the
+/// toolbar's overflow chevron or crowds the note's own buttons.
+enum FormatBarFit: Int, Comparable {
+    /// Everything in one menu.
+    case menu
+    /// Style, bold and italic; the rest under More.
+    case compact
+    /// Style and the five text toggles; lists in a menu.
+    case lists
+    /// Every button.
+    case full
+    /// Every button, and the text style's name.
+    case labeled
+
+    static func < (a: Self, b: Self) -> Bool { a.rawValue < b.rawValue }
+
+    /// The widths below are what each layout needs (buttons are 26 points, menus about 40,
+    /// dividers 9), with a little to spare.
+    init(room: CGFloat) {
+        switch room {
+        case 410...: self = .labeled
+        case 350...: self = .full
+        case 285...: self = .lists
+        case 200...: self = .compact
+        default: self = .menu
+        }
+    }
+
+    /// Room for the bar in a note column `width` wide, after the note's own buttons, the people
+    /// here, the search field (which folds into a button when space runs short, so only part of
+    /// it is counted) and the toolbar's margins.
+    static func forColumn(width: CGFloat, writable: Bool, peers: Int) -> FormatBarFit {
+        var taken: CGFloat = 44 + 32 + 120 + 56   // note options, dog-ear, search, margins
+        if writable { taken += 32 }               // read / edit
+        if peers > 0 { taken += 24 + CGFloat(min(peers, 3) - 1) * 18 + 10 }
+        return FormatBarFit(room: width - taken)
+    }
+}
+
+/// Formatting in a Mac's toolbar (the editor page shows none of its own there). It's a single
+/// toolbar item with buttons of one size, so they sit evenly at any window size; `fit` decides how
+/// much shows as buttons and how much moves into menus.
 struct MacFormatBar: View {
     let session: NoteSession?
+    var fit: FormatBarFit = .full
 
     private func x(_ name: String) { session?.call("exec", .string(name)) }
 
-    var body: some View {
-        let st = session?.toolbar
-        let on = session?.focused == true
-        Menu {
-            Button("Body text") { x("paragraph") }
-            Button("Title") { x("h1") }
-            Button("Heading") { x("h2") }
-            Button("Subheading") { x("h3") }
-        } label: {
-            Label(blockName(st?.block), systemImage: "textformat.size")
-        }
-        .help("Text style")
-        .disabled(!on)
-        ControlGroup {
-            toggle("Bold", "bold", st?.bold, "bold")
-            toggle("Italic", "italic", st?.italic, "italic")
-            toggle("Strikethrough", "strikethrough", st?.strike, "strike")
-            toggle("Highlight", "highlighter", st?.highlight, "highlight")
-            toggle("Code", "chevron.left.forwardslash.chevron.right", st?.code, "code")
-        }
-        .disabled(!on)
-        ControlGroup {
-            toggle("Checklist", "checklist", st?.list == "task", "task")
-            toggle("Bulleted list", "list.bullet", st?.list == "bullet", "bullet")
-            toggle("Numbered list", "list.number", st?.list == "ordered", "ordered")
-            toggle("Quote", "text.quote", st?.quote, "quote")
-        }
-        .disabled(!on)
-        Menu {
-            Button("Link…") { x("linkSheet") }
-            Button("Link to a note…") { x("wikiSheet") }
-            Button("Formula") { x("formula") }
-            Button("Table") { x("table") }
-            Button("Code block") { x("codeBlock") }
-            Button("Divider") { x("rule") }
-            Divider()
-            Button("Picture…") { session?.pickImage = true }
-            Button("File…") { session?.pickFile = true }
-        } label: {
-            Label("Insert", systemImage: "plus")
-        }
-        .help("Insert")
+    private struct Item {
+        let label: String
+        let icon: String
+        let cmd: String
+        let on: Bool
     }
 
-    private func toggle(_ label: String, _ icon: String, _ isOn: Bool?, _ cmd: String) -> some View {
-        Toggle(isOn: Binding(get: { isOn ?? false }, set: { _ in x(cmd) })) {
-            Label(label, systemImage: icon)
+    private struct Style {
+        let cmd: String
+        let name: String
+    }
+
+    private static let styles = [
+        Style(cmd: "paragraph", name: "Body text"), Style(cmd: "h1", name: "Title"),
+        Style(cmd: "h2", name: "Heading"), Style(cmd: "h3", name: "Subheading"),
+    ]
+
+    private var text: [Item] {
+        let st = session?.toolbar
+        return [
+            Item(label: "Bold", icon: "bold", cmd: "bold", on: st?.bold == true),
+            Item(label: "Italic", icon: "italic", cmd: "italic", on: st?.italic == true),
+            Item(label: "Strikethrough", icon: "strikethrough", cmd: "strike", on: st?.strike == true),
+            Item(label: "Highlight", icon: "highlighter", cmd: "highlight", on: st?.highlight == true),
+            Item(label: "Code", icon: "chevron.left.forwardslash.chevron.right", cmd: "code", on: st?.code == true),
+        ]
+    }
+
+    private var lists: [Item] {
+        let st = session?.toolbar
+        return [
+            Item(label: "Checklist", icon: "checklist", cmd: "task", on: st?.list == "task"),
+            Item(label: "Bulleted list", icon: "list.bullet", cmd: "bullet", on: st?.list == "bullet"),
+            Item(label: "Numbered list", icon: "list.number", cmd: "ordered", on: st?.list == "ordered"),
+            Item(label: "Quote", icon: "text.quote", cmd: "quote", on: st?.quote == true),
+        ]
+    }
+
+    /// Formatting needs the editor focused; Insert works either way, as it always has.
+    private var on: Bool { session?.focused == true }
+
+    var body: some View {
+        HStack(spacing: 1) {
+            switch fit {
+            case .menu:
+                everythingMenu
+            case .compact:
+                styleMenu(named: false)
+                divider
+                buttons(Array(text.prefix(2)))
+                divider
+                moreMenu
+                insertMenu
+            case .lists:
+                styleMenu(named: false)
+                divider
+                buttons(text)
+                divider
+                listsMenu
+                insertMenu
+            case .full, .labeled:
+                styleMenu(named: fit == .labeled)
+                divider
+                buttons(text)
+                divider
+                buttons(lists)
+                divider
+                insertMenu
+            }
         }
-        .toggleStyle(.button)
-        .help(label)
+        .fixedSize()
+        .animation(nil, value: fit)
+    }
+
+    // MARK: Pieces
+
+    private var divider: some View {
+        Rectangle()
+            .fill(Color.primary.opacity(0.14))
+            .frame(width: 1, height: 16)
+            .padding(.horizontal, 4)
+            .accessibilityHidden(true)
+    }
+
+    private func buttons(_ items: [Item]) -> some View {
+        ForEach(items, id: \.cmd) { i in
+            FormatButton(label: i.label, icon: i.icon, on: i.on) { x(i.cmd) }
+                .disabled(!on)
+        }
+    }
+
+    private func toggles(_ items: [Item]) -> some View {
+        ForEach(items, id: \.cmd) { i in
+            Toggle(isOn: Binding(get: { i.on }, set: { _ in x(i.cmd) })) {
+                Label(i.label, systemImage: i.icon)
+            }
+        }
+    }
+
+    private func styleMenu(named: Bool) -> some View {
+        FormatMenu(help: "Text style") {
+            styleItems
+        } label: {
+            if named {
+                Text(blockName(session?.toolbar?.block))
+                    .frame(minWidth: 78, alignment: .leading)
+            } else {
+                Image(systemName: "textformat.size")
+            }
+        }
+        .disabled(!on)
+    }
+
+    @ViewBuilder
+    private var styleItems: some View {
+        let block = session?.toolbar?.block ?? "paragraph"
+        ForEach(Self.styles, id: \.cmd) { style in
+            Toggle(style.name, isOn: Binding(get: { block == style.cmd }, set: { _ in x(style.cmd) }))
+        }
+    }
+
+    @ViewBuilder
+    private var insertItems: some View {
+        Button { x("linkSheet") } label: { Label("Link…", systemImage: "link") }
+        Button { x("wikiSheet") } label: { Label("Link to a note…", systemImage: "doc.text") }
+        Button { x("formula") } label: { Label("Formula", systemImage: "function") }
+        Button { x("table") } label: { Label("Table", systemImage: "tablecells") }
+        Button { x("codeBlock") } label: { Label("Code block", systemImage: "curlybraces") }
+        Button { x("rule") } label: { Label("Divider", systemImage: "minus") }
+        Divider()
+        Button { session?.pickImage = true } label: { Label("Picture…", systemImage: "photo") }
+        Button { session?.pickFile = true } label: { Label("File…", systemImage: "paperclip") }
+    }
+
+    private var insertMenu: some View {
+        FormatMenu(help: "Insert") { insertItems } label: { Image(systemName: "plus") }
+    }
+
+    private var listsMenu: some View {
+        FormatMenu(help: "Lists and quotes") { toggles(lists) } label: { Image(systemName: "list.bullet") }
+            .disabled(!on)
+    }
+
+    private var moreMenu: some View {
+        FormatMenu(help: "More formatting") {
+            toggles(Array(text.dropFirst(2)))
+            Divider()
+            toggles(lists)
+        } label: {
+            Image(systemName: "textformat")
+        }
+        .disabled(!on)
+    }
+
+    private var everythingMenu: some View {
+        FormatMenu(help: "Format") {
+            Section("Text style") { styleItems }.disabled(!on)
+            Section { toggles(text) }.disabled(!on)
+            Section { toggles(lists) }.disabled(!on)
+            Menu("Insert") { insertItems }
+        } label: {
+            Image(systemName: "textformat")
+        }
     }
 
     private func blockName(_ b: String?) -> String {
@@ -591,6 +754,66 @@ struct MacFormatBar: View {
         case "math": return "Formula"
         default: return "Body text"
         }
+    }
+}
+
+/// One icon button in the formatting bar: always 26 by 24 points, shaded while it's on, hovered or
+/// pressed, so the bar looks the same whatever the toolbar's own style is.
+private struct FormatButton: View {
+    let label: String
+    let icon: String
+    let on: Bool
+    let action: () -> Void
+    @State private var hovering = false
+    @Environment(\.isEnabled) private var enabled
+
+    var body: some View {
+        Button(action: action) {
+            Image(systemName: icon)
+                .font(.system(size: 13, weight: .medium))
+                .frame(width: 26, height: 24)
+                .contentShape(Rectangle())
+        }
+        .buttonStyle(FormatButtonStyle(on: on, hovering: hovering && enabled, enabled: enabled))
+        .onHover { hovering = $0 }
+        .help(label)
+        .accessibilityLabel(label)
+        .accessibilityAddTraits(on ? .isSelected : [])
+    }
+}
+
+private struct FormatButtonStyle: ButtonStyle {
+    let on: Bool
+    let hovering: Bool
+    let enabled: Bool
+
+    func makeBody(configuration: Configuration) -> some View {
+        let shade: Double = configuration.isPressed ? 0.18 : on ? 0.13 : hovering ? 0.07 : 0
+        configuration.label
+            .foregroundStyle(Color.primary)
+            .opacity(enabled ? 1 : 0.45)
+            .background(RoundedRectangle(cornerRadius: 5, style: .continuous).fill(Color.primary.opacity(shade)))
+    }
+}
+
+/// A menu in the formatting bar, drawn as a borderless button with its arrow.
+private struct FormatMenu<Content: View, MenuLabel: View>: View {
+    let help: String
+    @ViewBuilder let content: () -> Content
+    @ViewBuilder let label: () -> MenuLabel
+
+    var body: some View {
+        Menu(content: content) {
+            label().font(.system(size: 13, weight: .medium))
+        }
+        .menuStyle(.button)
+        .buttonStyle(.borderless)
+        .menuIndicator(.visible)
+        .fixedSize()
+        .frame(height: 24)
+        .padding(.horizontal, 4)
+        .help(help)
+        .accessibilityLabel(help)
     }
 }
 #endif
