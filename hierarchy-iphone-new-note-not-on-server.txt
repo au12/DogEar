@@ -1,0 +1,69 @@
+Optional(Attributes: Application, 0x116a07d40, pid: 11115, label: 'DogEar'
+Element subtree:
+ →Application, 0x116a07d40, pid: 11115, label: 'DogEar'
+    Window (Main), 0x116a07e80, {{0.0, 0.0}, {402.0, 874.0}}
+      Other, 0x115636940, {{0.0, 0.0}, {402.0, 874.0}}
+        Other, 0x115635540, {{0.0, 0.0}, {402.0, 874.0}}
+          Other, 0x115634780, {{0.0, 0.0}, {402.0, 874.0}}
+            Other, 0x115634640, {{0.0, 0.0}, {402.0, 874.0}}
+              Other, 0x115635680, {{0.0, 0.0}, {402.0, 874.0}}
+                Other, 0x108091680, {{0.0, 0.0}, {402.0, 874.0}}
+                  Other, 0x108091040, {{0.0, 0.0}, {402.0, 874.0}}
+                    Other, 0x108091400, {{0.0, 0.0}, {402.0, 874.0}}
+                      NavigationBar, 0x108091540, {{0.0, 62.0}, {402.0, 54.0}}, identifier: '_TtGC7SwiftUI32NavigationStackHosting'
+                        Button, 0x1080912c0, {{16.0, 62.0}, {44.0, 44.0}}, identifier: 'BackButton', label: 'Household'
+                        Button, 0x115bd6800, {{230.0, 66.0}, {36.7, 36.0}}, label: 'Dog-ear this note'
+                        Button, 0x115bd6a80, {{282.7, 66.0}, {43.3, 36.0}}, label: 'Read'
+                        Button, 0x115bd5e00, {{342.0, 66.0}, {40.0, 36.0}}, label: 'Note options'
+                      Other, 0x115bd5540, {{0.0, 0.0}, {402.0, 874.0}}
+                        Other, 0x115bd5680, {{0.0, 0.0}, {402.0, 874.0}}
+                          Other, 0x115bd7e80, {{0.0, 0.0}, {402.0, 874.0}}
+                            Other, 0x116a08000, {{0.0, 0.0}, {402.0, 874.0}}
+                              TextField, 0x116a08140, {{20.0, 126.0}, {362.0, 30.3}}, label: 'Title', placeholderValue: 'Untitled', value: Packing list
+                              WebView, 0x116a08280, {{0.0, 162.3}, {402.0, 677.7}}
+                                WebView, 0x116a083c0, {{0.0, 162.3}, {402.0, 677.7}}
+                                  WebView, 0x116a08500, {{0.0, 162.3}, {402.0, 677.7}}
+                                    Other, 0x116a08640, {{0.0, 0.0}, {402.0, 678.0}}
+                                      Other, 0x116a08780, {{0.0, 0.0}, {402.0, 678.0}}
+                                        Other, 0x116a088c0, {{0.0, 162.0}, {402.0, 678.0}}
+                                          Other, 0x116a08a00, {{0.0, 162.0}, {402.0, 679.0}}, label: 'DogEar note'
+                                            Other, 0x116a08b40, {{0.0, 162.0}, {402.0, 645.0}}, label: 'main'
+                                              TextView, 0x116a08c80, {{20.0, 168.0}, {362.0, 639.0}}, label: 'Note', value: 
+, Keyboard Focused, Focused
+                                                Other, 0x116a08dc0, {{20.0, 168.0}, {362.0, 29.0}}, Focused
+                                                  StaticText, 0x116a08f00, {{20.0, 170.0}, {95.0, 25.0}}, label: 'Start writing', Focused
+                                                StaticText, 0x116a09040, {{20.0, 170.0}, {95.0, 25.0}}, label: 'Start writing', Focused
+                                            Other, 0x116a09180, {{0.0, 787.0}, {402.0, 54.0}}, label: 'Formatting'
+                                              Switch, 0x116a092c0, {{6.0, 793.0}, {44.0, 43.0}}, label: 'Text styles', value: 0
+                                              Switch, 0x116a09400, {{65.0, 793.0}, {44.0, 43.0}}, label: 'Checklist', value: 0
+                                              Switch, 0x116a09540, {{111.0, 793.0}, {44.0, 43.0}}, label: 'Bulleted list', value: 0
+                                              Switch, 0x116a09680, {{157.0, 793.0}, {44.0, 43.0}}, label: 'Numbered list', value: 0
+                                              Switch, 0x116a097c0, {{216.0, 793.0}, {44.0, 43.0}}, label: 'Link', value: 0
+                                              Button, 0x116a09900, {{262.0, 793.0}, {44.0, 43.0}}, label: 'Picture'
+                                              Switch, 0x116a09a40, {{308.0, 793.0}, {44.0, 43.0}}, label: 'Formula', value: 0
+                                              Button, 0x116a09b80, {{354.0, 793.0}, {44.0, 43.0}}, label: 'Insert'
+                                              Button, 0x116a09cc0, {{413.0, 793.0}, {44.0, 43.0}}, label: 'Undo', Disabled
+                                              Button, 0x116a09e00, {{459.0, 793.0}, {44.0, 43.0}}, label: 'Redo', Disabled
+                                  Other, 0x116a09f40, {{369.0, 162.3}, {30.0, 649.7}}, label: 'Vertical scroll bar, 2 pages', value: 0%
+                                    Other, 0x116a0a080, {{396.0, 165.3}, {3.0, 623.7}}
+                                  Other, 0x116a0a1c0, {{28.0, 807.0}, {346.0, 30.0}}, label: 'Horizontal scroll bar, 1 page', value: 0%
+                                    Other, 0x116a0a300, {{31.0, 834.0}, {340.0, 3.0}}
+                                  Other, 0x116a0a440, {{369.0, 162.3}, {30.0, 649.7}}, label: 'Vertical scroll bar, 2 pages', value: 0%
+                                    Other, 0x116a0a580, {{396.0, 165.3}, {3.0, 623.7}}
+                                  Other, 0x116a0a6c0, {{28.0, 807.0}, {346.0, 30.0}}, label: 'Horizontal scroll bar, 1 page', value: 0%
+                                    Other, 0x116a0a800, {{31.0, 834.0}, {340.0, 3.0}}
+                      Other, 0x116a0a940, {{0.0, 0.0}, {402.0, 874.0}}
+                        Other, 0x116a0aa80, {{0.0, 0.0}, {402.0, 874.0}}
+                Other, 0x116a0abc0, {{0.0, 0.0}, {402.0, 874.0}}
+                  Other, 0x116a0ad00, {{0.0, 0.0}, {402.0, 874.0}}
+    Window, 0x116a0ae40, {{0.0, 0.0}, {402.0, 874.0}}
+      Other, 0x116a0af80, {{0.0, 0.0}, {402.0, 874.0}}
+        Other, 0x116a0b0c0, {{0.0, 0.0}, {402.0, 874.0}}
+Path to element:
+ →Application, 0x116a07d40, pid: 11115, label: 'DogEar'
+Query chain:
+ →Find: Target Application 'com.au12.dogear'
+  Output: {
+    Application, 0x116a0b200, pid: 11115, label: 'DogEar'
+  }
+)
