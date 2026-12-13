@@ -165,7 +165,7 @@ struct SidebarView: View {
                 if count > 0 { Text("\(count)").font(.caption).foregroundStyle(Color.faint).monospacedDigit() }
             }
         } icon: {
-            Image(systemName: icon)
+            SidebarIcon(name: icon)
         }
         .tag(id)
         #if os(iOS)
@@ -199,7 +199,7 @@ struct SidebarView: View {
                 if count > 0 { Text("\(count)").font(.caption).foregroundStyle(Color.faint).monospacedDigit() }
             }
         } icon: {
-            Image(systemName: shared ? "folder.badge.person.crop" : "folder")
+            SidebarIcon(name: shared ? "folder.badge.person.crop" : "folder")
         }
         .tag(ListID.folder(f.id))
         #if os(iOS)
@@ -224,6 +224,26 @@ struct SidebarView: View {
                 Button(role: .destructive) { trashing = f } label: { Label("Move to trash", systemImage: "trash") }
             }
         }
+    }
+}
+
+/// A sidebar row's symbol. On a Mac it's drawn in a plain, fixed ink rather than the sidebar's
+/// tint: the tint is redrawn every time the window goes from key to inactive and back (Mission
+/// Control does that over and over), and the icons flickered and sometimes vanished while it did.
+struct SidebarIcon: View {
+    let name: String
+    #if os(macOS)
+    @Environment(\.colorScheme) private var scheme
+    #endif
+
+    var body: some View {
+        #if os(macOS)
+        Image(systemName: name)
+            .symbolRenderingMode(.monochrome)
+            .foregroundStyle(Color.ink.fixed(scheme))
+        #else
+        Image(systemName: name)
+        #endif
     }
 }
 

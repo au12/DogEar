@@ -16,8 +16,24 @@ extension Color {
         })
         #else
         return Color(NSColor(name: nil) { appearance in
-            NSColor(rgb: appearance.bestMatch(from: [.darkAqua, .aqua]) == .darkAqua ? dark : light)
+            NSColor(rgb: appearance.isDark ? dark : light)
         })
+        #endif
+    }
+
+    /// This colour as a plain, unchanging colour for one colour scheme, for places where a
+    /// colour that resolves itself while drawing gets redrawn wrongly (a Mac sidebar's icons).
+    func fixed(_ scheme: ColorScheme) -> Color {
+        #if canImport(UIKit)
+        return Color(UIColor(self).resolvedColor(with: UITraitCollection(userInterfaceStyle: scheme == .dark ? .dark : .light)))
+        #else
+        var out = self
+        (scheme == .dark ? NSAppearance(named: .darkAqua) : NSAppearance(named: .aqua))?.performAsCurrentDrawingAppearance {
+            if let c = NSColor(self).usingColorSpace(.sRGB) {
+                out = Color(.sRGB, red: Double(c.redComponent), green: Double(c.greenComponent), blue: Double(c.blueComponent), opacity: Double(c.alphaComponent))
+            }
+        }
+        return out
         #endif
     }
 
@@ -50,6 +66,16 @@ extension UIColor {
     }
 }
 #else
+extension NSAppearance {
+    /// Dark mode, including the vibrant and high-contrast dark appearances a sidebar or an
+    /// inactive window can draw with (which a check against darkAqua alone can read as light).
+    var isDark: Bool {
+        let dark: [NSAppearance.Name] = [.darkAqua, .vibrantDark, .accessibilityHighContrastDarkAqua, .accessibilityHighContrastVibrantDark]
+        let all: [NSAppearance.Name] = dark + [.aqua, .vibrantLight, .accessibilityHighContrastAqua, .accessibilityHighContrastVibrantLight]
+        return bestMatch(from: all).map(dark.contains) ?? false
+    }
+}
+
 extension NSColor {
     convenience init(rgb: UInt32) {
         self.init(srgbRed: CGFloat((rgb >> 16) & 0xFF) / 255, green: CGFloat((rgb >> 8) & 0xFF) / 255, blue: CGFloat(rgb & 0xFF) / 255, alpha: 1)

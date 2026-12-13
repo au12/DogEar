@@ -440,11 +440,14 @@ public final class Repo {
         // A full answer drops notes that are gone; keep their unsent text out of harm's way.
         if res.full { for id in Set(curNotes.keys).subtracting(nextNotes.keys) where store.docMeta(id)?.dirty != true { store.removeDoc(id) } }
         for id in res.removedNotes where !pendingTargets.contains(id) && store.docMeta(id)?.dirty != true { store.removeDoc(id) }
-        folders = nextFolders
-        notes = nextNotes
-        people = Dictionary(res.people.map { ($0.id, $0) }, uniquingKeysWith: { $1 })
-        sharesOut = res.sharesOut
-        sharesIn = res.sharesIn
+        // Only what changed: a sync that brings nothing new (one runs every time the app comes to
+        // the front) shouldn't make the sidebar and the list redraw everything.
+        let nextPeople = Dictionary(res.people.map { ($0.id, $0) }, uniquingKeysWith: { $1 })
+        if folders != nextFolders { folders = nextFolders }
+        if notes != nextNotes { notes = nextNotes }
+        if people != nextPeople { people = nextPeople }
+        if sharesOut != res.sharesOut { sharesOut = res.sharesOut }
+        if sharesIn != res.sharesIn { sharesIn = res.sharesIn }
         cursor = res.cursor
         epoch = res.epoch
         store.replaceAll("folders", nextFolders.mapValues { encode($0) })
