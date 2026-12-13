@@ -30,7 +30,10 @@ final class AppModel {
             #endif
         }
         #if os(macOS)
-        if !ProcessInfo.processInfo.arguments.contains("-ui-testing") { SandboxMove.run(into: dir) }
+        if !ProcessInfo.processInfo.arguments.contains("-ui-testing") {
+            IDMove.run()
+            SandboxMove.run(into: dir)
+        }
         #endif
         prefs = Prefs()
         try? fm.createDirectory(at: dir, withIntermediateDirectories: true)
@@ -76,6 +79,24 @@ final class AppModel {
 }
 
 #if os(macOS)
+/// The app's ID was io.github.au12.dogear until it moved to com.au12.dogear for signing.
+/// Settings are kept under the app's ID, so the first start under the new one brings them over
+/// (only those not set already). The notes on this Mac and the session live in
+/// Application Support/DogEar, which doesn't depend on the ID, so they stay put.
+enum IDMove {
+    static let legacyID = "io.github.au12.dogear"
+    private static let doneKey = "movedFromLegacyID"
+
+    static func run() {
+        let d = UserDefaults.standard
+        guard Bundle.main.bundleIdentifier != legacyID, !d.bool(forKey: doneKey) else { return }
+        defer { d.set(true, forKey: doneKey) }
+        guard let old = d.persistentDomain(forName: legacyID) else { return }
+        for (k, v) in old where d.object(forKey: k) == nil { d.set(v, forKey: k) }
+        AppLog.info("brought the settings over from \(legacyID)")
+    }
+}
+
 /// Until 1.4.2 the Mac app ran in the App Sandbox, which keeps an app's files in a container of
 /// its own (~/Library/Containers/io.github.au12.dogear). It doesn't any more, since a sandboxed
 /// app can't replace itself with an update. The first time it starts outside the sandbox, it
@@ -85,8 +106,8 @@ enum SandboxMove {
     private static let doneKey = "movedFromSandbox"
 
     static func run(into dir: URL) {
-        guard ProcessInfo.processInfo.environment["APP_SANDBOX_CONTAINER_ID"] == nil,
-              let id = Bundle.main.bundleIdentifier else { return }
+        guard ProcessInfo.processInfo.environment["APP_SANDBOX_CONTAINER_ID"] == nil else { return }
+        let id = IDMove.legacyID  // the sandboxed versions all used the old ID
         let d = UserDefaults.standard
         guard !d.bool(forKey: doneKey) else { return }
         defer { d.set(true, forKey: doneKey) }
@@ -117,7 +138,7 @@ enum SandboxMove {
 #if os(iOS)
 /// Syncing while the app isn't open (the system decides when).
 enum BackgroundSync {
-    static let id = "io.github.au12.dogear.sync"
+    static let id = "com.au12.dogear.sync"
 
     static func register() {
         BGTaskScheduler.shared.register(forTaskWithIdentifier: id, using: nil) { task in

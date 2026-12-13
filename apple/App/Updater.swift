@@ -181,7 +181,9 @@ final class Updater {
         guard let info = NSDictionary(contentsOf: app.appendingPathComponent("Contents/Info.plist")) as? [String: Any] else {
             throw UpdateError("The download doesn't have DogEar in it.")
         }
-        guard info["CFBundleIdentifier"] as? String == Bundle.main.bundleIdentifier else {
+        // The app's ID changed from io.github.au12.dogear to com.au12.dogear; either is DogEar.
+        let ids: Set<String> = [Bundle.main.bundleIdentifier ?? "", "com.au12.dogear", IDMove.legacyID]
+        guard let got = info["CFBundleIdentifier"] as? String, ids.contains(got) else {
             throw UpdateError("The download isn't DogEar for Mac.")
         }
         if let got = info["CFBundleShortVersionString"] as? String, got != version {

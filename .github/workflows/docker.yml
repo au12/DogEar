@@ -398,7 +398,7 @@ jobs:
         run: |
           set -o pipefail
           sudo automationmodetool enable-automationmode-without-authentication || true
-          nohup log stream --style compact --predicate 'subsystem == "io.github.au12.dogear"' > "$RUNNER_TEMP/app-mac.log" 2>&1 &
+          nohup log stream --style compact --predicate 'subsystem == "com.au12.dogear"' > "$RUNNER_TEMP/app-mac.log" 2>&1 &
           # A test that fails is run once more: a Mac or simulator now and then stops answering the
           # test's questions about the screen for a minute ("Timed out while evaluating UI query").
           xcodebuild test -project DogEar.xcodeproj -scheme DogEar-macOS -destination "platform=macOS" \
@@ -483,7 +483,7 @@ jobs:
           (
             until xcrun simctl list devices | grep "$UDID" | grep -q "(Booted)"; do sleep 5; done
             sleep 20
-            xcrun simctl spawn "$UDID" log stream --style compact --predicate 'subsystem == "io.github.au12.dogear"' > "$RUNNER_TEMP/app-${{ matrix.device }}.log" 2>&1
+            xcrun simctl spawn "$UDID" log stream --style compact --predicate 'subsystem == "com.au12.dogear"' > "$RUNNER_TEMP/app-${{ matrix.device }}.log" 2>&1
           ) &
           xcodebuild test -project DogEar.xcodeproj -scheme DogEar-iOS -destination "id=$UDID" \
             -resultBundlePath "$RUNNER_TEMP/ios.xcresult" -retry-tests-on-failure -test-iterations 2 \

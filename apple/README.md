@@ -59,7 +59,7 @@ The server tests sign in as `alex` with the password `correct-horse-battery` (st
 With a paid Apple Developer account, CI can sign the apps: the Mac app with Developer ID and notarized by Apple (it then opens without the warning), and the iPhone and iPad app uploaded to TestFlight with each release, for installing on your own devices from the TestFlight app. Everything uses one App Store Connect API key.
 
 1. In [App Store Connect](https://appstoreconnect.apple.com/access/integrations/api), under Users and Access, Integrations, App Store Connect API, create a team key with the **Admin** role and download it (`AuthKey_XXXXXXXXXX.p8`; you can only download it once). Note its Key ID and the Issuer ID above the list.
-2. For TestFlight, create the app once in App Store Connect (Apps, +, New App) with the bundle ID `io.github.au12.dogear`. (Apple has no command for this step.)
+2. For TestFlight, create the app once in App Store Connect (Apps, +, New App) with the bundle ID `com.au12.dogear`. (Apple has no command for this step.)
 3. Give the key and your Team ID (Membership details at [developer.apple.com/account](https://developer.apple.com/account)) to GitHub:
 
 ```sh

@@ -110,7 +110,7 @@ final class SceneDelegate: NSObject, UIWindowSceneDelegate {
 }
 
 enum QuickAction {
-    static let newNote = "io.github.au12.dogear.new"
+    static let newNote = "com.au12.dogear.new"
 }
 #endif
 
