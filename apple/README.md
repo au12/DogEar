@@ -55,7 +55,7 @@ The server tests sign in as `alex` with the password `correct-horse-battery` (st
 With a paid Apple Developer account, CI can sign the apps: the Mac app with Developer ID and notarized by Apple (it then opens without the warning), and the iPhone and iPad app uploaded to TestFlight with each release, for installing on your own devices from the TestFlight app. Everything uses one App Store Connect API key.
 
 1. In [App Store Connect](https://appstoreconnect.apple.com/access/integrations/api), under Users and Access, Integrations, App Store Connect API, create a team key with the **Admin** role and download it (`AuthKey_XXXXXXXXXX.p8`; you can only download it once). Note its Key ID and the Issuer ID above the list.
-2. For TestFlight, create the app once in App Store Connect (Apps, +, New App) with the bundle ID `com.au12.dogear`. (Apple has no command for this step.)
+2. For TestFlight, create the app once in App Store Connect (Apps, +, New App) with the bundle ID `com.au12.dogear`, and register at least one iPhone or iPad with the team at [developer.apple.com, Devices](https://developer.apple.com/account/resources/devices/list) (Xcode's automatic signing won't sign anything until the team has a device; Finder shows a connected iPhone's UDID when you click the line under its name). Apple has no command for either step.
 3. Give the key and your Team ID (Membership details at [developer.apple.com/account](https://developer.apple.com/account)) to GitHub:
 
 ```sh
@@ -65,9 +65,11 @@ gh secret set APPLE_API_ISSUER_ID --repo au12/DogEar --body "00000000-0000-0000-
 base64 -i AuthKey_XXXXXXXXXX.p8 | gh secret set APPLE_API_KEY_P8 --repo au12/DogEar
 ```
 
-The next release builds a signed, notarized Mac app and uploads the iPhone and iPad app to TestFlight. The `.ipa` attached to releases stays unsigned, for sideloading. To go back to unsigned builds, delete the secrets (`gh secret delete APPLE_TEAM_ID --repo au12/DogEar`).
+4. For the Mac, export your Developer ID Application and Developer ID Installer certificates from Keychain Access as `.p12` files (the same ones the other au12 Mac apps use) and add them as `DEVELOPER_ID_APP_P12`, `DEVELOPER_ID_INSTALLER_P12` (base64) and `DEVELOPER_ID_P12_PASSWORD`.
 
-Signing is done by `scripts/release-builds.sh`, which you can also run on your own Mac with the same variables set.
+The next release builds a signed, notarized Mac app and uploads the iPhone and iPad app to TestFlight. If the TestFlight upload fails, the release still goes out, with a warning; once it's fixed, start the workflow by hand (Actions, Build and publish, Run workflow) to upload the current version. The `.ipa` attached to releases stays unsigned, for sideloading. To go back to unsigned builds, delete the secrets (`gh secret delete APPLE_TEAM_ID --repo au12/DogEar`).
+
+Signing is done by `scripts/release-builds.sh` (the Mac app with `scripts/apple-sign.sh`, the same script as the other au12 Mac apps), which you can also run on your own Mac with the same variables set.
 
 ## Not yet
 
