@@ -374,8 +374,16 @@ jobs:
     outputs:
       signed: ${{ steps.builds.outputs.signed }}
       testflight: ${{ steps.builds.outputs.testflight }}
+    # For the whole job: apple-sign.sh signs only when it sees the certificate, in each step that
+    # calls it (setup, then the signing and notarizing in release-builds.sh).
     env:
       VERSION: ${{ needs.test.outputs.version }}
+      DEVELOPER_ID_APP_P12: ${{ secrets.DEVELOPER_ID_APP_P12 }}
+      DEVELOPER_ID_INSTALLER_P12: ${{ secrets.DEVELOPER_ID_INSTALLER_P12 }}
+      DEVELOPER_ID_P12_PASSWORD: ${{ secrets.DEVELOPER_ID_P12_PASSWORD }}
+      APPLE_API_KEY_ID: ${{ secrets.APPLE_API_KEY_ID }}
+      APPLE_API_ISSUER_ID: ${{ secrets.APPLE_API_ISSUER_ID }}
+      APPLE_API_KEY_P8: ${{ secrets.APPLE_API_KEY_P8 }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -394,15 +402,8 @@ jobs:
           xcodegen generate
       # The Developer ID certificates in a keychain of this run's own, so the Mac app is signed
       # with them rather than relying on a cloud-managed certificate (does nothing without them),
-      # and the API key that notarizes it.
+      # and the API key that notarizes it (both from the job's env).
       - name: Developer ID certificates
-        env:
-          DEVELOPER_ID_APP_P12: ${{ secrets.DEVELOPER_ID_APP_P12 }}
-          DEVELOPER_ID_INSTALLER_P12: ${{ secrets.DEVELOPER_ID_INSTALLER_P12 }}
-          DEVELOPER_ID_P12_PASSWORD: ${{ secrets.DEVELOPER_ID_P12_PASSWORD }}
-          APPLE_API_KEY_ID: ${{ secrets.APPLE_API_KEY_ID }}
-          APPLE_API_ISSUER_ID: ${{ secrets.APPLE_API_ISSUER_ID }}
-          APPLE_API_KEY_P8: ${{ secrets.APPLE_API_KEY_P8 }}
         run: bash apple/scripts/apple-sign.sh setup
       - name: Build the apps for release
         id: builds
@@ -413,9 +414,6 @@ jobs:
           # release or a run started by hand (which uploads a version whose release went out
           # without it). The Mac app is signed and notarized with the step above's keychain.
           APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
-          APPLE_API_KEY_ID: ${{ secrets.APPLE_API_KEY_ID }}
-          APPLE_API_ISSUER_ID: ${{ secrets.APPLE_API_ISSUER_ID }}
-          APPLE_API_KEY_P8: ${{ secrets.APPLE_API_KEY_P8 }}
           UPLOAD_TESTFLIGHT: ${{ needs.test.outputs.release == 'true' || github.event_name == 'workflow_dispatch' }}
         run: sh scripts/release-builds.sh
       - uses: actions/upload-artifact@v4

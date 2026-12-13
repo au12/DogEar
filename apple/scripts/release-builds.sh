@@ -80,11 +80,17 @@ cp -R "$tmp/DogEar-macOS.xcarchive/Products/Applications/DogEar.app" "$tmp/mac/"
 notarized=false
 if [ "${SIGNED:-0}" = 1 ]; then
   bash scripts/apple-sign.sh app "$tmp/mac/DogEar.app" macOS/DogEar.entitlements
+  # Check what was done rather than trusting it: apple-sign.sh quietly does nothing when it
+  # can't see the certificate, and a release once went out ad-hoc signed that way.
+  codesign -dvv "$tmp/mac/DogEar.app" 2>&1 | grep -q "^Authority=Developer ID Application" \
+    || { codesign -dvv "$tmp/mac/DogEar.app" 2>&1 | head -20; echo "::error::The Mac app isn't signed with Developer ID"; exit 1; }
   if [ "${NOTARIZE:-0}" = 1 ]; then
     bash scripts/apple-sign.sh notarize "$tmp/mac/DogEar.app"
+    xcrun stapler validate "$tmp/mac/DogEar.app" || { echo "::error::The Mac app has no notarization ticket stapled"; exit 1; }
+    spctl --assess --type execute -vv "$tmp/mac/DogEar.app" 2>&1 | tee "$tmp/spctl.txt"
+    grep -q "source=Notarized Developer ID" "$tmp/spctl.txt" || { echo "::error::Gatekeeper doesn't see the Mac app as notarized"; exit 1; }
     notarized=true
   fi
-  bash scripts/apple-sign.sh check "$tmp/mac/DogEar.app"
 fi
 codesign --verify --deep --strict "$tmp/mac/DogEar.app"
 echo "Mac app architectures: $(lipo -archs "$tmp/mac/DogEar.app/Contents/MacOS/DogEar")"
