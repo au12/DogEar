@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.5.0 (2026-12-13)
+
+- Mac: the app is signed with a Developer ID and notarized by Apple, so it opens without a warning, and macOS remembers what you've allowed it across updates.
+- Mac, iPhone and iPad: the apps' ID is now `com.au12.dogear` (it was `io.github.au12.dogear`). On the Mac, install 1.5.0 by hand once, since 1.4.2's **Check for Updates…** won't take an app with a different ID; your notes, session and settings carry over, and updates after this one work as before. On an iPhone or iPad a sideloaded copy of 1.5.0 installs next to the old one: sign in again, then delete the old one.
+- iPhone and iPad: each release is also uploaded to TestFlight, for installing from the TestFlight app (see [apple/README.md](apple/README.md#signing)).
+
 ## 1.4.2 (2026-12-12)
 
 - Mac: **Check for Updates…** in the DogEar menu. If there's a newer release on GitHub, DogEar downloads it, checks it, quits, puts the new version where the old one was, and opens again, with the open note's last changes kept. It only asks for anything if DogEar is in a folder you need an administrator's password to change. If you're already up to date, it says so.

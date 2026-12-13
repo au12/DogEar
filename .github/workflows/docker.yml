@@ -336,6 +336,14 @@ jobs:
           xcodebuild -version
           brew install xcodegen
           xcodegen generate
+      # The Developer ID certificates in a keychain of this run's own, so the Mac app is signed
+      # with them rather than relying on a cloud-managed certificate (does nothing without them).
+      - name: Developer ID certificates
+        env:
+          DEVELOPER_ID_APP_P12: ${{ secrets.DEVELOPER_ID_APP_P12 }}
+          DEVELOPER_ID_INSTALLER_P12: ${{ secrets.DEVELOPER_ID_INSTALLER_P12 }}
+          DEVELOPER_ID_P12_PASSWORD: ${{ secrets.DEVELOPER_ID_P12_PASSWORD }}
+        run: bash apple/scripts/apple-sign.sh setup
       - name: Build the apps for release
         id: builds
         working-directory: apple

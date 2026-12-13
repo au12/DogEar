@@ -6,17 +6,13 @@ On a Mac it's a proper Mac app: a sidebar, the note list and the note side by si
 
 ## Installing
 
-Each [release](https://github.com/au12/DogEar/releases/latest) has `DogEar-<version>.ipa` (iPhone and iPad) and `DogEar-<version>-mac.zip` (Mac, Apple silicon and Intel). Until the apps are signed with a paid Apple Developer account (see [Signing](#signing)):
+Each [release](https://github.com/au12/DogEar/releases/latest) has `DogEar-<version>.ipa` (iPhone and iPad) and `DogEar-<version>-mac.zip` (Mac, Apple silicon and Intel).
 
-**iPhone and iPad.** The `.ipa` is unsigned. Install it with [AltStore](https://altstore.io) or [Sideloadly](https://sideloadly.io), which sign it with your own Apple ID. With a free Apple ID the app has to be refreshed every 7 days (AltStore does it for you over Wi-Fi). Then sign in with your server's address, the one you use in the browser.
+**iPhone and iPad.** Releases go to TestFlight (see [Signing](#signing)): once you're invited, install the TestFlight app, accept the invite, and install DogEar from there. The `.ipa` attached to releases is unsigned, for everyone else: install it with [AltStore](https://altstore.io) or [Sideloadly](https://sideloadly.io), which sign it with your own Apple ID (with a free Apple ID it has to be refreshed every 7 days; AltStore does it for you over Wi-Fi). Then sign in with your server's address, the one you use in the browser.
 
-**Mac.** Unzip it and drag DogEar to Applications. It isn't notarized yet, so the first time macOS says it can't check it: open System Settings, Privacy & Security, and click **Open Anyway** next to the message about DogEar. Or, in Terminal:
+**Mac.** Unzip it and drag DogEar to Applications. It's signed with a Developer ID and notarized by Apple, so it opens like any other app.
 
-```sh
-xattr -dr com.apple.quarantine /Applications/DogEar.app
-```
-
-**Updating the Mac app.** Choose **Check for Updates…** in the DogEar menu. If a newer release is out, DogEar downloads it, quits, swaps it in and opens again by itself (it asks for a password only if it's in a folder you can't change without one). It needs to run from your Applications folder, or any folder of your own, rather than straight from Downloads, where macOS runs apps from a read-only copy. What happened is logged in `~/Library/Logs/DogEar/update.log`. (1.4.1 and earlier have no updater: install 1.4.2 by hand once.)
+**Updating the Mac app.** Choose **Check for Updates…** in the DogEar menu. If a newer release is out, DogEar downloads it, quits, swaps it in and opens again by itself (it asks for a password only if it's in a folder you can't change without one). It needs to run from your Applications folder, or any folder of your own, rather than straight from Downloads, where macOS runs apps from a read-only copy. What happened is logged in `~/Library/Logs/DogEar/update.log`. (1.4.1 and earlier have no updater, and 1.4.2 won't take 1.5.0 because the app's ID changed: install 1.5.0 by hand once.)
 
 The address can be `https://notes.example.com`, or `http://192.168.1.10:3643` at home; the first time you use an address on your home network, iOS and macOS ask to let DogEar find devices on your local network. If your server requires two-step sign-in, the app walks you through setting it up.
 
