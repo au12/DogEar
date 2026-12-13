@@ -307,12 +307,23 @@ struct NoteRow: View {
                 .font(.headline)
                 .rowText(.title)
                 .lineLimit(1)
+            #if os(macOS)
+            // Every row is the same height on a Mac: a Mac's list measures a row once and keeps
+            // that height, so a new note's row, measured while it was empty, clipped its preview
+            // and date once text went in (until the list was rebuilt by leaving the notebook).
+            Text(note.excerpt.isEmpty ? " " : note.excerpt)
+                .font(.subheadline)
+                .rowText(.body)
+                .lineLimit(2, reservesSpace: true)
+                .accessibilityHidden(note.excerpt.isEmpty)
+            #else
             if !note.excerpt.isEmpty {
                 Text(note.excerpt)
                     .font(.subheadline)
                     .rowText(.body)
                     .lineLimit(2)
             }
+            #endif
             HStack(spacing: 6) {
                 Text(meta)
                     .rowText(.meta)
