@@ -6,6 +6,7 @@ import androidx.test.platform.app.InstrumentationRegistry
 import androidx.test.uiautomator.By
 import androidx.test.uiautomator.BySelector
 import androidx.test.uiautomator.Direction
+import androidx.test.uiautomator.StaleObjectException
 import androidx.test.uiautomator.UiDevice
 import androidx.test.uiautomator.UiObject2
 import androidx.test.uiautomator.Until
@@ -45,7 +46,7 @@ class SmokeTest {
      */
     private fun dismissSystemDialogs() {
         if (!device.hasObject(By.textContains("t responding"))) return
-        (device.findObject(By.text("Wait")) ?: device.findObject(By.text("Close app")))?.click()
+        (device.findObject(By.text("Wait")) ?: device.findObject(By.text("Close app")))?.tapIfFresh()
         Thread.sleep(500)
     }
 
@@ -67,6 +68,33 @@ class SmokeTest {
         }
         throw AssertionError("$what didn't appear")
     }
+
+    /**
+     * Waits for something and taps it. Compose can redraw between finding a row and tapping it
+     * (a drawer settling, a list recomposing), which leaves the found row stale; then it's found
+     * again. A stale row throws before any tap is sent, so this never taps twice.
+     */
+    private fun tap(selector: BySelector, what: String, ms: Long = 30_000) {
+        val until = System.currentTimeMillis() + ms
+        while (true) {
+            try {
+                find(selector, what, maxOf(2_000L, until - System.currentTimeMillis())).click()
+                return
+            } catch (e: StaleObjectException) {
+                if (System.currentTimeMillis() >= until) throw AssertionError("$what kept changing as it was tapped", e)
+                Thread.sleep(300)
+            }
+        }
+    }
+
+    /** Taps a row found a moment ago; false if the screen redrew under it (nothing was tapped). */
+    private fun UiObject2.tapIfFresh(): Boolean =
+        try {
+            click()
+            true
+        } catch (ignored: StaleObjectException) {
+            false
+        }
 
     /** Presses Back until [text] shows (the keyboard takes one press), never past it out of the app. */
     private fun backTo(text: String) {
@@ -91,7 +119,7 @@ class SmokeTest {
         repeat(5) {
             dismissSystemDialogs()
             if (drawerOpen()) return
-            device.wait(Until.findObject(By.desc("Notebooks")), 5_000)?.click()
+            device.wait(Until.findObject(By.desc("Notebooks")), 5_000)?.tapIfFresh()
             val until = System.currentTimeMillis() + 4_000
             while (System.currentTimeMillis() < until) {
                 if (drawerOpen()) return
@@ -108,17 +136,20 @@ class SmokeTest {
         var down = true
         while (System.currentTimeMillis() < until) {
             dismissSystemDialogs()
-            device.findObject(By.text(text))?.let {
-                it.click()
-                return
-            }
+            // The drawer may still be settling, so a row found here can go stale before the tap:
+            // look again on the next pass.
+            if (device.findObject(By.text(text))?.tapIfFresh() == true) return
             val list = listOf("Dog-ears", "Trash", "Tags", "Settings", "Notebooks")
                 .firstNotNullOfOrNull { device.findObject(By.scrollable(true).hasDescendant(By.text(it))) }
             if (list == null) {
                 Thread.sleep(500)
                 continue
             }
-            if (!list.scroll(if (down) Direction.DOWN else Direction.UP, 0.7f)) down = !down
+            try {
+                if (!list.scroll(if (down) Direction.DOWN else Direction.UP, 0.7f)) down = !down
+            } catch (ignored: StaleObjectException) {
+                Thread.sleep(300)
+            }
         }
         throw AssertionError("“$text” isn't in the drawer")
     }
@@ -161,13 +192,13 @@ class SmokeTest {
         fields[0].text = server
         fields[1].text = user
         fields[2].text = password
-        find(By.text("Sign in"), "The Sign in button").click()
+        tap(By.text("Sign in"), "The Sign in button")
         waitFor("All notes", 40_000)
 
         // The notes from the demo library, and the notebooks in the drawer.
         waitFor("Quote checklist", 40_000)
         shot("android-notes")
-        device.findObject(By.desc("Notebooks"))?.click()
+        device.findObject(By.desc("Notebooks"))?.tapIfFresh()
         if (device.wait(Until.hasObject(By.text("Dog-ears")), 5_000)) {
             shot("android-notebooks")
             device.pressBack()
@@ -176,24 +207,24 @@ class SmokeTest {
         }
 
         // The formula note, with its math typeset.
-        device.wait(Until.findObject(By.textContains("Diffraction limit")), 10_000)?.let { row ->
-            row.click()
+        if (device.wait(Until.hasObject(By.textContains("Diffraction limit")), 10_000)) {
+            tap(By.textContains("Diffraction limit"), "The formula note")
             device.wait(Until.hasObject(By.textContains("Diffraction Limited Aperture")), 40_000)
             Thread.sleep(2_000)
             shot("android-math")
-            device.findObject(By.textContains("Crop Factor ("))?.click()
+            device.findObject(By.textContains("Crop Factor ("))?.tapIfFresh()
             Thread.sleep(1_500)
             shot("android-editing")
             backTo("All notes")
         }
 
         // A note opens in the editor and shows its text.
-        find(By.textContains("Quote checklist"), "Quote checklist in the list").click()
+        tap(By.textContains("Quote checklist"), "Quote checklist in the list")
         waitFor("Before a quote goes out", 40_000)
         backTo("All notes")
 
         // A new note: title, then text, written with the keyboard.
-        find(By.desc("New note"), "The New note button").click()
+        tap(By.desc("New note"), "The New note button")
         Thread.sleep(2_500)
         inst.sendStringSync("Phone test")
         device.pressEnter()
@@ -239,21 +270,21 @@ class SmokeTest {
     /** The rest of what the web app does, on the phone: each screen opens and shows what it should. */
     private fun moreScreens() {
         // A note's menu: Markdown, reading, history.
-        find(By.textContains("Quote checklist"), "Quote checklist in the list").click()
+        tap(By.textContains("Quote checklist"), "Quote checklist in the list")
         waitFor("Before a quote goes out", 40_000)
-        find(By.desc("Note options"), "The note's menu").click()
-        find(By.text("Edit as Markdown"), "Edit as Markdown").click()
+        tap(By.desc("Note options"), "The note's menu")
+        tap(By.text("Edit as Markdown"), "Edit as Markdown")
         waitFor("Before a quote goes out", 20_000)
         shot("android-markdown")
-        find(By.desc("Note options"), "The note's menu").click()
-        find(By.text("Edit as rich text"), "Edit as rich text").click()
+        tap(By.desc("Note options"), "The note's menu")
+        tap(By.text("Edit as rich text"), "Edit as rich text")
         waitFor("Before a quote goes out", 20_000)
-        find(By.desc("Read"), "The Read button").click()
+        tap(By.desc("Read"), "The Read button")
         waitFor("Before a quote goes out", 20_000)
         shot("android-reading")
-        find(By.desc("Edit"), "The Edit button").click()
-        find(By.desc("Note options"), "The note's menu").click()
-        find(By.text("Version history"), "Version history").click()
+        tap(By.desc("Edit"), "The Edit button")
+        tap(By.desc("Note options"), "The note's menu")
+        tap(By.text("Version history"), "Version history")
         waitFor("Version history", 20_000)
         shot("android-history")
         backTo("All notes")
@@ -262,14 +293,14 @@ class SmokeTest {
         // one is too far down to be on screen).
         drawerItem("Work")
         waitFor("Quote checklist")
-        find(By.textContains("VFD sizing notes"), "VFD sizing notes in Work").click()
+        tap(By.textContains("VFD sizing notes"), "VFD sizing notes in Work")
         waitFor("output current", 40_000)
         scrollNoteTo("Linked from")
         backTo("Quote checklist")
 
         // Sharing a notebook.
-        find(By.desc("More"), "The notebook's menu").click()
-        find(By.text("Share…"), "Share…").click()
+        tap(By.desc("More"), "The notebook's menu")
+        tap(By.text("Share…"), "Share…")
         waitFor("Everything in this notebook is shared", 20_000)
         shot("android-share")
         device.pressBack()
@@ -284,18 +315,18 @@ class SmokeTest {
         drawerItem("Settings")
         waitFor("Sign-in and security")
         shot("android-settings")
-        find(By.text("Account"), "Account").click()
+        tap(By.text("Account"), "Account")
         waitFor("Your colour")
         device.pressBack()
-        find(By.text("Sign-in and security"), "Sign-in and security").click()
+        tap(By.text("Sign-in and security"), "Sign-in and security")
         waitFor("Where you're signed in", 20_000)
         shot("android-security")
         device.pressBack()
-        find(By.text("People and security"), "People and security").click()
+        tap(By.text("People and security"), "People and security")
         // (The Add person button floats over the list; UI Automator doesn't always list it.)
         waitFor("Everyone here has their own notes", 20_000)
         shot("android-people")
-        find(By.text("Activity"), "The Activity tab").click()
+        tap(By.text("Activity"), "The Activity tab")
         waitFor("Signed in", 20_000)
         device.pressBack()
         waitFor("Sign-in and security")
