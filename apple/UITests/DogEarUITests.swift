@@ -69,6 +69,14 @@ final class DogEarUITests: XCTestCase {
         sleep(2)  // for the keyboard to go and the note to settle
         // Into the note, well below the title (an iPhone's page can't bring the keyboard up by itself).
         tapNear(app.webViews.firstMatch, x: 0.3, y: 0.25)
+        #if os(iOS)
+        // Now and then the tap lands before the page is ready for it and no keyboard comes up, so
+        // the typing goes nowhere; tap again (a simulator with a hardware keyboard shows none, so
+        // this gives up quietly after a few tries).
+        for _ in 0..<3 where !app.keyboards.firstMatch.waitForExistence(timeout: 4) {
+            tapNear(app.webViews.firstMatch, x: 0.3, y: 0.25)
+        }
+        #endif
         sleep(1)
         app.typeText("Written by the app test, \(token)")
         // The words went into the note, not the title. (A title used before gets " (2)" added.)

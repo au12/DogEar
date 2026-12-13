@@ -6,14 +6,24 @@ name: Build and publish
 # tag, with the apps attached (DogEar-<version>.apk, DogEar-<version>.ipa and
 # DogEar-<version>-mac.zip).
 #
-# To keep runs short:
-# - Jobs only run for what a push changed: the image for the server and web app, the Android
-#   jobs for android/ and the note editor, the Apple jobs for apple/ and the note editor (see
-#   the "What changed" steps). A release, or a run started by hand, runs everything.
-# - The release waits for the builds (image, APK, Apple apps), not for the slow tests on an
-#   emulator and simulators, which go on running and report a problem after the fact.
-# - The iPad simulator test runs only for a release or a run started by hand; the iPhone one
-#   covers the same code on every push.
+# To keep runs short, a push that isn't a release runs only the jobs for what it changed (see
+# the "What changed" and "Decide which jobs run" steps):
+# - The image: the server and the web app (anything but the apps' own folders and docs).
+# - Android: android/, or the note editor the apps share (mobile/, and the parts of web/src and
+#   shared/ it's built from).
+# - Mac and iPhone: apple/macOS/ and apple/iOS/ each touch one app; the rest of apple/ (the
+#   SwiftUI code in apple/App is shared) and the note editor touch both. When every commit in a
+#   push is headed "Mac: …", only the Mac job runs for the shared code; when every one is
+#   headed "iPhone: …", "iPad: …" or "iOS: …", only the iPhone one. A slip that breaks the other
+#   app is caught by the next release, which builds and tests both.
+# - The release builds of the iPhone and Mac apps (signing, notarizing, TestFlight) run only for
+#   a release; the test jobs build the same code on every push.
+# A release, a run started by hand, or a commit with "[full ci]" in its message runs everything,
+# the iPad simulator test included.
+#
+# The release waits for the builds (image, APK, Apple apps), not for the slow tests on an
+# emulator and simulators, which go on running and report a problem after the fact. While a
+# release hasn't gone out (its version has no tag), every push retries it and runs everything.
 on:
   push:
     branches: [main]
@@ -41,7 +51,9 @@ jobs:
       release: ${{ steps.v.outputs.release }}
       image: ${{ steps.run.outputs.image }}
       android: ${{ steps.run.outputs.android }}
-      apple: ${{ steps.run.outputs.apple }}
+      mac: ${{ steps.run.outputs.mac }}
+      ios: ${{ steps.run.outputs.ios }}
+      all: ${{ steps.run.outputs.all }}
       iosdevices: ${{ steps.run.outputs.iosdevices }}
     steps:
       - uses: actions/checkout@v4
@@ -65,25 +77,37 @@ jobs:
         id: apps
         uses: dorny/paths-filter@v3
         with:
-          # The note editor in the apps is mobile/editor, which uses the web app's code.
+          # The note editor in the apps is mobile/editor, built from the web app's editor, rich,
+          # lib and shared code (not its components). Add a folder here if the editor starts
+          # importing from one.
           filters: |
             common: &common
               - 'mobile/**'
-              - 'web/src/**'
+              - 'web/src/editor/**'
+              - 'web/src/rich/**'
+              - 'web/src/lib/**'
               - 'shared/**'
               - 'package.json'
               - 'package-lock.json'
               - 'vite.mobile.config.ts'
               - 'tsconfig*.json'
               - 'scripts/demo-notes.sh'
-              - 'VERSION'
               - '.github/workflows/**'
             android:
               - *common
               - 'android/**'
             apple:
               - *common
-              - 'apple/**'
+              - 'apple/App/**'
+              - 'apple/DogEarKit/**'
+              - 'apple/Resources/**'
+              - 'apple/UITests/**'
+              - 'apple/project.yml'
+              - 'apple/scripts/**'
+            mac:
+              - 'apple/macOS/**'
+            ios:
+              - 'apple/iOS/**'
       - uses: actions/setup-node@v4
         with:
           node-version: 22
@@ -116,17 +140,47 @@ jobs:
           IMAGE: ${{ steps.server.outputs.image }}
           ANDROID: ${{ steps.apps.outputs.android }}
           APPLE: ${{ steps.apps.outputs.apple }}
+          MAC_ONLY_FILES: ${{ steps.apps.outputs.mac }}
+          IOS_ONLY_FILES: ${{ steps.apps.outputs.ios }}
+          # The commits in a push (a pull request has none here, so it goes by files alone).
+          MESSAGES: ${{ toJSON(github.event.commits.*.message) }}
         run: |
+          # Every commit headed "Mac: …" → the shared Apple code is tested on the Mac only;
+          # every one headed "iPhone: …", "iPad: …" or "iOS: …" → on the iPhone only.
+          scope=$(printf '%s' "$MESSAGES" | jq -r '
+            [ (. // [])[] | split("\n")[0] ] as $s
+            | if ($s | length) == 0 then "both"
+              elif all($s[]; test("^Mac( app)?:")) then "mac"
+              elif all($s[]; test("^(iPhone|iPad|iOS)[^:]*:")) then "ios"
+              else "both" end')
+          if printf '%s' "$MESSAGES" | jq -e '(. // []) | any(contains("[full ci]"))' > /dev/null; then ALL=true; fi
+
+          MAC=false; IOS=false
+          if [ "$APPLE" = true ]; then
+            [ "$scope" != ios ] && MAC=true
+            [ "$scope" != mac ] && IOS=true
+          fi
+          [ "$MAC_ONLY_FILES" = true ] && MAC=true
+          [ "$IOS_ONLY_FILES" = true ] && IOS=true
+
           if [ "$ALL" = true ]; then
-            IMAGE=true; ANDROID=true; APPLE=true
+            IMAGE=true; ANDROID=true; MAC=true; IOS=true
             echo 'iosdevices=["iphone","ipad"]' >> "$GITHUB_OUTPUT"
           else
             echo 'iosdevices=["iphone"]' >> "$GITHUB_OUTPUT"
           fi
-          echo "image=$IMAGE" >> "$GITHUB_OUTPUT"
-          echo "android=$ANDROID" >> "$GITHUB_OUTPUT"
-          echo "apple=$APPLE" >> "$GITHUB_OUTPUT"
-          echo "Runs: image=$IMAGE android=$ANDROID apple=$APPLE"
+          {
+            echo "all=$ALL"
+            echo "image=$IMAGE"
+            echo "android=$ANDROID"
+            echo "mac=$MAC"
+            echo "ios=$IOS"
+          } >> "$GITHUB_OUTPUT"
+          echo "Runs: all=$ALL image=$IMAGE android=$ANDROID mac=$MAC ios=$IOS (commits: $scope)"
+          {
+            echo "### What this run builds"
+            echo "Everything: $ALL · Image: $IMAGE · Android: $ANDROID · Mac: $MAC · iPhone: $IOS (commits are about: $scope)"
+          } >> "$GITHUB_STEP_SUMMARY"
 
   image:
     needs: test
@@ -310,10 +364,11 @@ jobs:
           retention-days: 14
 
   # The iPhone and Mac builds that go in releases (on a runner of their own, so a release
-  # doesn't wait for the tests).
+  # doesn't wait for the tests). Only for a release or a full run: the test jobs below build the
+  # same code on every push, and Mac runners are scarce.
   apple-build:
     needs: test
-    if: needs.test.outputs.apple == 'true'
+    if: needs.test.outputs.all == 'true'
     runs-on: macos-26
     timeout-minutes: 45
     outputs:
@@ -369,7 +424,7 @@ jobs:
   # with the demo notes (sign in, read, write, check the server got it, screenshots).
   apple-mac:
     needs: test
-    if: needs.test.outputs.apple == 'true'
+    if: needs.test.outputs.mac == 'true'
     runs-on: macos-26
     timeout-minutes: 60
     env:
@@ -448,7 +503,7 @@ jobs:
   # demo notes. The iPad runs only for a release or a run started by hand.
   apple-ios:
     needs: test
-    if: needs.test.outputs.apple == 'true'
+    if: needs.test.outputs.ios == 'true'
     runs-on: macos-26
     timeout-minutes: 60
     strategy:

@@ -5,6 +5,8 @@
 - Mac: the app is signed with a Developer ID and notarized by Apple, so it opens without a warning, and macOS remembers what you've allowed it across updates.
 - Mac, iPhone and iPad: the apps' ID is now `com.au12.dogear` (it was `io.github.au12.dogear`). On the Mac, install 1.5.0 by hand once, since 1.4.2's **Check for Updates…** won't take an app with a different ID; your notes, session and settings carry over, and updates after this one work as before. On an iPhone or iPad a sideloaded copy of 1.5.0 installs next to the old one: sign in again, then delete the old one.
 - iPhone and iPad: each release is also uploaded to TestFlight, for installing from the TestFlight app (see [apple/README.md](apple/README.md#signing)).
+- Mac: the sidebar's icons no longer flicker or vanish while Mission Control is open, and syncs that bring nothing new no longer rebuild the sidebar and note list.
+- Mac: a new note's row in the list shows its whole preview instead of clipping it.
 
 ## 1.4.2 (2026-12-12)
 

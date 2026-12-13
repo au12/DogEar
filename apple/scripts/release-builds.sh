@@ -22,7 +22,10 @@ signed=false
 if [ -n "${APPLE_TEAM_ID:-}" ] && [ -n "${APPLE_API_KEY_ID:-}" ] && [ -n "${APPLE_API_ISSUER_ID:-}" ] && [ -n "${APPLE_API_KEY_P8:-}" ]; then
   signed=true
   key="$tmp/AuthKey_$APPLE_API_KEY_ID.p8"
-  printf '%s' "$APPLE_API_KEY_P8" | base64 --decode > "$key"
+  # The key base64'd (what the setup steps store) or pasted as-is, as apple-sign.sh accepts.
+  if printf '%s' "$APPLE_API_KEY_P8" | grep -q "BEGIN PRIVATE KEY"; then printf '%s\n' "$APPLE_API_KEY_P8" > "$key"
+  else printf '%s' "$APPLE_API_KEY_P8" | base64 --decode > "$key"; fi
+  grep -q "BEGIN PRIVATE KEY" "$key" || { echo "::error::APPLE_API_KEY_P8 isn't an App Store Connect key"; exit 1; }
   auth="-allowProvisioningUpdates -authenticationKeyPath $key -authenticationKeyID $APPLE_API_KEY_ID -authenticationKeyIssuerID $APPLE_API_ISSUER_ID"
 fi
 

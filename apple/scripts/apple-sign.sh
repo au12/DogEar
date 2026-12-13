@@ -114,24 +114,32 @@ sign_one() {  # path [identifier] [entitlements]
   codesign "${args[@]}" "$path"
 }
 
+# Code inside an app that needs its own signature: nested bundles and loose Mach-O files.
+# A plain function feeding a temp file, since the bash 3.2 on macOS misparses this inside process substitution.
+list_code() {
+  local app="$1" x rel
+  find "$app/Contents" -type d \( -name "*.framework" -o -name "*.app" -o -name "*.appex" -o -name "*.xpc" \) -prune -print
+  find "$app/Contents" -type f \( -perm -u+x -o -name "*.dylib" -o -name "*.so" \) -not -path "*/_CodeSignature/*" |
+    while IFS= read -r x; do
+      rel="${x#"$app"/Contents/}"
+      if [[ "$rel" == *.framework/* || "$rel" == *.app/* || "$rel" == *.appex/* || "$rel" == *.xpc/* ]]; then continue; fi
+      if is_macho "$x"; then echo "$x"; fi
+    done
+}
+
 cmd_app() {
   local app="${1:?App.app}" ents="${2:-}"
   signing || { note "unsigned build: leaving $app ad-hoc signed"; return 0; }
   load
-  local main f
+  local main f list
   main=$(/usr/libexec/PlistBuddy -c 'Print :CFBundleExecutable' "$app/Contents/Info.plist")
-  # Inside out: nested bundles and loose Mach-O files first (deepest paths first), the app last.
+  # Inside out: deepest paths first, the app itself last.
+  list="$TMP_ROOT/apple-sign-list.txt"
+  list_code "$app" | awk '{ print length, $0 }' | sort -rn | cut -d' ' -f2- > "$list"
   while IFS= read -r f; do
     [ "$f" = "$app/Contents/MacOS/$main" ] && continue
     sign_one "$f"
-  done < <(
-    { find "$app/Contents" -type d \( -name "*.framework" -o -name "*.app" -o -name "*.appex" -o -name "*.xpc" \) -prune -print
-      find "$app/Contents" -type f \( -perm -u+x -o -name "*.dylib" -o -name "*.so" \) -not -path "*/_CodeSignature/*" | while IFS= read -r x; do
-        case "${x#"$app"/Contents/}" in *.framework/*|*.app/*|*.appex/*|*.xpc/*) continue ;; esac
-        is_macho "$x" && echo "$x"
-      done
-    } | awk '{ print length, $0 }' | sort -rn | cut -d' ' -f2-
-  )
+  done < "$list"
   sign_one "$app" "" "$ents"
   codesign --verify --deep --strict --verbose=2 "$app"
   note "signed $app"
