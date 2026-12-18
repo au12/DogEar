@@ -38,7 +38,7 @@ fi
 echo "== iPhone and iPad (unsigned)"
 # shellcheck disable=SC2086
 xcodebuild archive -project DogEar.xcodeproj -scheme DogEar-iOS -destination generic/platform=iOS \
-  -archivePath "$tmp/DogEar-iOS.xcarchive" CODE_SIGNING_ALLOWED=NO $common -quiet
+  -archivePath "$tmp/DogEar-iOS.xcarchive" CODE_SIGNING_ALLOWED=NO DEVELOPMENT_TEAM="${APPLE_TEAM_ID:-}" $common -quiet
 rm -rf "$tmp/ipa" && mkdir -p "$tmp/ipa/Payload"
 cp -R "$tmp/DogEar-iOS.xcarchive/Products/Applications/DogEar.app" "$tmp/ipa/Payload/"
 (cd "$tmp/ipa" && zip -qry "$top/DogEar-$VERSION.ipa" Payload)
@@ -59,10 +59,12 @@ if [ "$asc" = true ] && [ "${UPLOAD_TESTFLIGHT:-false}" = true ]; then
 </dict>
 </plist>
 PLIST
+  # The unsigned archive above is signed here, at export, with Apple's cloud-managed distribution
+  # certificate. Signing the archive itself made a new Apple Development certificate on every fresh
+  # runner until Apple's limit ("the maximum number of certificates"). The iPhone app has no
+  # entitlements, so nothing is lost by archiving unsigned; one that gains some must archive signed.
   # shellcheck disable=SC2086
-  if xcodebuild archive -project DogEar.xcodeproj -scheme DogEar-iOS -destination generic/platform=iOS \
-       -archivePath "$tmp/DogEar-iOS-signed.xcarchive" DEVELOPMENT_TEAM="$APPLE_TEAM_ID" CODE_SIGN_STYLE=Automatic $auth $common -quiet \
-     && xcodebuild -exportArchive -archivePath "$tmp/DogEar-iOS-signed.xcarchive" -exportOptionsPlist "$tmp/export-ios.plist" \
+  if xcodebuild -exportArchive -archivePath "$tmp/DogEar-iOS.xcarchive" -exportOptionsPlist "$tmp/export-ios.plist" \
        -exportPath "$tmp/export-ios" $auth; then
     testflight=yes
   else
