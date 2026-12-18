@@ -14,7 +14,7 @@
   <WebUI>http://[IP]:[PORT:3643]/</WebUI>
   <TemplateURL>https://raw.githubusercontent.com/au12/DogEar/main/unraid/dogear.xml</TemplateURL>
   <Icon>https://raw.githubusercontent.com/au12/DogEar/main/icon.png</Icon>
-  <ExtraParams>--security-opt=no-new-privileges:true</ExtraParams>
+  <ExtraParams>--security-opt=no-new-privileges:true --restart=unless-stopped</ExtraParams>
   <PostArgs/>
   <CPUset/>
   <DateInstalled/>

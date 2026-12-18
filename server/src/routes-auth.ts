@@ -21,6 +21,7 @@ import {
   pickColor,
   recoveryCodesLeft,
   securityLog,
+  mfaRule,
   throttleClear,
   throttleFail,
   throttleWait,
@@ -131,8 +132,11 @@ export async function registerAuthRoutes(app: FastifyInstance, deps: AppDeps): P
     if (!a || a.session.kind !== 'mfa') throw new HttpError(401, 'Your sign-in expired. Start again.', 'signed-out');
     const b = body<{ code?: string; recovery?: boolean }>(req);
     const code = clampStr(b.code, 40);
-    const rules = loginRules(req.ip, a.user.username);
-    if (throttleWait(db, rules) > 0) throw new HttpError(429, 'Too many attempts. Try again later.');
+    const rules = [...loginRules(req.ip, a.user.username), mfaRule(a.user.id)];
+    if (throttleWait(db, rules) > 0) {
+      securityLog(`second step blocked (too many attempts) for "${a.user.username}" from ${req.ip}`);
+      throw new HttpError(429, 'Too many attempts. Try again later.');
+    }
     const fresh = store.user(a.user.id)!;
     const ok = b.recovery ? useRecoveryCode(db, fresh.id, code) : checkUserTotp(db, fresh, code);
     if (!ok) {
@@ -148,6 +152,7 @@ export async function registerAuthRoutes(app: FastifyInstance, deps: AppDeps): P
       db.prepare('UPDATE sessions SET attempts = ? WHERE id = ?').run(attempts, a.session.id);
       throw new HttpError(401, b.recovery ? "That recovery code didn't work" : "That code didn't work. Codes change every 30 seconds.");
     }
+    throttleClear(db, [mfaRule(fresh.id)]);
     const result = startSession(req, reply, fresh, b.recovery ? 'recovery-code' : 'totp');
     return { ...result, recoveryCodesLeft: b.recovery ? recoveryCodesLeft(db, fresh.id) : undefined };
   });

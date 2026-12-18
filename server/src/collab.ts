@@ -1,5 +1,5 @@
 import * as Y from 'yjs';
-import diff from 'fast-diff';
+import { boundedDiff } from '../../shared/textdiff.js';
 import { Hocuspocus } from '@hocuspocus/server';
 import type { DB } from './db.js';
 import type { NoteRow, Store } from './store.js';
@@ -26,17 +26,21 @@ export function noteIdOf(name: string): string | null {
   return m ? m[1] : null;
 }
 
-/** Applies the smallest edit that turns the document's text into `next`. */
+/**
+ * Applies the smallest edit that turns the document's text into `next`, as long as that's quick
+ * to work out (see boundedDiff: restoring an old version of a big note could hold the server up
+ * for minutes).
+ */
 export function applyTextDiff(doc: Y.Doc, next: string, origin?: unknown): boolean {
   const ytext = doc.getText(TEXT_FIELD);
   const prev = ytext.toString();
   if (prev === next) return false;
-  const parts = diff(prev, next);
+  const parts = boundedDiff(prev, next);
   let pos = 0;
   doc.transact(() => {
     for (const [op, str] of parts) {
-      if (op === diff.EQUAL) pos += str.length;
-      else if (op === diff.DELETE) ytext.delete(pos, str.length);
+      if (op === 0) pos += str.length;
+      else if (op === -1) ytext.delete(pos, str.length);
       else {
         ytext.insert(pos, str);
         pos += str.length;

@@ -337,11 +337,15 @@ export class Store {
     const assetIdx = parts.findIndex((p) => isAssetDirName(p));
     const folderPath = (assetIdx >= 0 ? parts.slice(0, assetIdx) : parts.slice(0, -1)).join('/');
     if (this.accessFor(userId, spaceId, folderPath)) return true;
-    // Joplin keeps resources in one top-level folder: allow anything a readable note links to.
+    // Joplin keeps attachments in one _resources folder, outside the notebooks you'd share, so a
+    // file in an attachments folder also opens for anyone who can read a note linking to it,
+    // when the space's owner wrote that link. Never a note, and never a link someone else
+    // added: before, a link written into a shared note opened any note or file of the owner's.
+    if (assetIdx < 0 || /\.md$/i.test(parts[parts.length - 1])) return false;
     const rows = this.db
       .prepare(
         `SELECT DISTINCT n.folder_id AS folderId FROM note_links l JOIN notes n ON n.id = l.note_id
-         WHERE l.kind = 'path' AND l.target = ? AND n.space_id = ? AND n.deleted = 0`,
+         WHERE l.kind = 'path' AND l.target = ? AND l.by_owner = 1 AND n.space_id = ? AND n.deleted = 0`,
       )
       .all(rel, spaceId) as Array<{ folderId: string }>;
     for (const r of rows) {
@@ -384,7 +388,7 @@ export class Store {
   // ---------------------------------------------------------------- indexing
 
   /** Updates everything derived from a note's text: size, hash, excerpt, tags, links, search. */
-  indexContent(note: NoteRow, text: string, stat?: { size: number; mtimeMs: number }): NoteRow {
+  indexContent(note: NoteRow, text: string, stat?: { size: number; mtimeMs: number }, opts: { keepLinks?: boolean } = {}): NoteRow {
     const tags = allTags(text);
     const excerpt = makeExcerpt(text, note.title);
     const links = linkTargets(text, note.path);
@@ -406,10 +410,24 @@ export class Store {
       db.prepare('DELETE FROM note_tags WHERE note_id = ?').run(note.id);
       const insTag = db.prepare('INSERT OR IGNORE INTO note_tags (note_id, tag) VALUES (?, ?)');
       for (const t of tags) insTag.run(note.id, t);
+      if (opts.keepLinks) return;
+      // A link keeps who first put it there. A new one is the owner's when the owner saved this
+      // text, and not when someone the note is shared with did. When DogEar saved it (links
+      // rewritten after a move or rename, a change on disk), new links are the owner's only if
+      // every link they replaced was: a rewrite mustn't turn someone else's link into the owner's.
+      const before = new Map<string, number>();
+      const old = db.prepare("SELECT target, by_owner FROM note_links WHERE note_id = ? AND kind = 'path'").all(note.id) as Array<{
+        target: string;
+        by_owner: number;
+      }>;
+      for (const r of old) before.set(r.target, Math.max(before.get(r.target) ?? 0, r.by_owner));
+      const kept = new Set(links.paths);
+      const replacedOthers = [...before].some(([t, mine]) => mine === 0 && !kept.has(t));
+      const ownerWrote = note.updated_by === note.space_id || (note.updated_by === null && !replacedOthers) ? 1 : 0;
       db.prepare('DELETE FROM note_links WHERE note_id = ?').run(note.id);
-      const insLink = db.prepare('INSERT INTO note_links (note_id, kind, target) VALUES (?, ?, ?)');
-      for (const w of links.wiki) insLink.run(note.id, 'wiki', w);
-      for (const p of links.paths) insLink.run(note.id, 'path', p);
+      const insLink = db.prepare('INSERT INTO note_links (note_id, kind, target, by_owner) VALUES (?, ?, ?, ?)');
+      for (const w of links.wiki) insLink.run(note.id, 'wiki', w, 1);
+      for (const p of links.paths) insLink.run(note.id, 'path', p, before.get(p) ?? ownerWrote);
     })();
     return { ...note, hash, size, mtime_ms: mtime, excerpt, tags: JSON.stringify(tags) };
   }
@@ -731,8 +749,11 @@ export class Store {
       if (opts.id) {
         const existing = this.note(opts.id);
         if (existing) {
-          if (!existing.deleted) return { note: existing, created: false };
-          throw new HttpError(409, 'That note was deleted');
+          // The same create sent again (an offline client retrying) gets its note back. Anyone
+          // else's id is just taken: saying more would show them a note they can't open.
+          const where = existing.deleted ? null : this.folder(existing.folder_id);
+          if (where && this.access(userId, where)) return { note: existing, created: false };
+          throw new HttpError(409, 'That note id is already taken');
         }
       }
       const cur = this.folder(folder.id);
@@ -782,7 +803,7 @@ export class Store {
       if (!cur || cur.deleted) throw new HttpError(404, 'Note not found');
       if (!d || d.deleted) throw new HttpError(404, 'Notebook not found');
       const newBase = change.title !== undefined ? safeName(change.title, cur.title) : cur.title;
-      if (d.id === cur.folder_id && newBase === cur.title) return { row: cur, old: cur };
+      if (d.id === cur.folder_id && newBase === cur.title) return { row: cur, old: cur, openable: null };
       const srcAbs = this.noteAbs(cur);
       const destDirAbs = resolveIn(this.spaceRoot(d.space_id), d.path);
       await fsp.mkdir(destDirAbs, { recursive: true });
@@ -793,6 +814,20 @@ export class Store {
         return existsSync(path.join(destDirAbs, c)) || !!this.noteByPath(d.space_id, p);
       });
       const destAbs = path.join(destDirAbs, fileName);
+      // Going to someone else's notes: note which linked files the mover can open where they are
+      // now (their attachments come along), and forget who wrote the links, since a path names
+      // a different file in the other space.
+      let openable: Set<string> | null = null;
+      if (cur.space_id !== d.space_id) {
+        openable = new Set();
+        const before = (await readText(srcAbs)) ?? '';
+        for (const l of findLinks(before)) {
+          if (l.kind !== 'md') continue;
+          const t = resolveRelative(cur.path, l.target);
+          if (t && this.fileAccess(userId, cur.space_id, t)) openable.add(t);
+        }
+        this.db.prepare('DELETE FROM note_links WHERE note_id = ?').run(cur.id);
+      }
       await moveFile(srcAbs, destAbs);
       const rel = joinRel(d.path, fileName);
       const now = Date.now();
@@ -801,22 +836,24 @@ export class Store {
         .run(d.space_id, d.id, rel, fileName.slice(0, -3), nextRev(this.db), now, userId, cur.id);
       const moved = this.note(cur.id)!;
       const text = (await readText(destAbs)) ?? '';
-      const indexed = this.indexContent(moved, text);
+      // Within a space the links still point where they did: their rows stay as they are until
+      // fixLinksAfterNoteMove rewrites them for the new place, so they keep who wrote them.
+      const indexed = this.indexContent(moved, text, undefined, { keepLinks: cur.space_id === d.space_id });
       if (cur.space_id !== d.space_id) {
         this.hooks.spaceChanged(cur.space_id);
         // People who could see it only through a share of the old space may have lost it.
         for (const uid of this.audience(cur.space_id)) this.hooks.accessRevoked(uid, cur.space_id);
       }
       this.hooks.spaceChanged(d.space_id);
-      return { row: indexed, old: cur };
+      return { row: indexed, old: cur, openable };
     });
 
-    const { row, old } = result;
-    if (row.path !== old.path || row.space_id !== old.space_id) await this.fixLinksAfterNoteMove(old, row);
+    const { row, old, openable } = result;
+    if (row.path !== old.path || row.space_id !== old.space_id) await this.fixLinksAfterNoteMove(old, row, openable ?? new Set());
     return this.note(row.id)!;
   }
 
-  private async fixLinksAfterNoteMove(old: NoteRow, now: NoteRow): Promise<void> {
+  private async fixLinksAfterNoteMove(old: NoteRow, now: NoteRow, openable: Set<string>): Promise<void> {
     const edit = this.hooks.editText;
     if (!edit) return;
     const folderChanged = parentRel(old.path) !== parentRel(now.path) || old.space_id !== now.space_id;
@@ -824,7 +861,7 @@ export class Store {
       if (old.space_id === now.space_id) {
         await edit(now.id, (text) => rebaseRelativeLinks(text, old.path, now.path), 'move').catch(() => false);
       } else {
-        await this.copyAttachmentsAcrossSpaces(old, now).catch(() => false);
+        await this.copyAttachmentsAcrossSpaces(old, now, openable).catch(() => false);
       }
     }
     if (old.space_id === now.space_id) {
@@ -874,8 +911,12 @@ export class Store {
     }
   }
 
-  /** Moving a note to another person's notes: bring its attachments along. */
-  private async copyAttachmentsAcrossSpaces(old: NoteRow, now: NoteRow): Promise<void> {
+  /**
+   * Moving a note to another person's notes: bring its attachments along, the ones the person
+   * moving it can open. Before, every file the note linked to came along, so moving a shared
+   * note into your own notes copied out whatever of the owner's you had linked it to.
+   */
+  private async copyAttachmentsAcrossSpaces(old: NoteRow, now: NoteRow, openable: Set<string>): Promise<void> {
     const edit = this.hooks.editText;
     if (!edit) return;
     const oldRoot = this.spaceRoot(old.space_id);
@@ -888,8 +929,10 @@ export class Store {
       if (l.kind !== 'md') continue;
       const t = resolveRelative(old.path, l.target);
       if (!t || /\.md$/i.test(t) || copied.has(t)) continue;
+      if (!openable.has(t)) continue;
       const src = resolveIn(oldRoot, t);
-      if (!existsSync(src)) continue;
+      const st = await fsp.lstat(src).catch(() => null);
+      if (!st?.isFile()) continue;
       await fsp.mkdir(destDir, { recursive: true });
       const name = uniqueName(path.parse(safeAttachmentName(baseRel(t))).name, path.extname(baseRel(t)).toLowerCase(), (c) =>
         existsSync(path.join(destDir, c)),

@@ -88,14 +88,44 @@ export function requireAdmin(req: FastifyRequest): Auth {
   return a;
 }
 
+/**
+ * A host name or address, maybe with a port, and nothing else. The Host header (or a trusted
+ * proxy's X-Forwarded-Host, which a proxy like Nginx Proxy Manager passes on from the client
+ * as it is) ends up in links and in the page's Content-Security-Policy, so anything else in it
+ * is ignored: a value like `x; script-src *` once added a directive of its own.
+ */
+const HOST_RE = /^(?:[a-z0-9](?:[a-z0-9_-]{0,62}[a-z0-9])?(?:\.[a-z0-9](?:[a-z0-9_-]{0,62}[a-z0-9])?)*|\[[0-9a-f:.]{2,45}\])(?::\d{1,5})?$/i;
+
+/** The host this request was made to, or null when the header isn't a plain host. */
+export function requestHost(req: FastifyRequest): string | null {
+  const h = req.host;
+  return typeof h === 'string' && h.length <= 260 && HOST_RE.test(h) ? h : null;
+}
+
+function requestProto(req: FastifyRequest): 'http' | 'https' {
+  return req.protocol === 'https' ? 'https' : 'http';
+}
+
 export function publicOrigin(req: FastifyRequest, config: Config): string {
-  return config.baseUrl?.origin ?? `${req.protocol}://${req.host}`;
+  return config.baseUrl?.origin ?? `${requestProto(req)}://${requestHost(req) ?? 'localhost'}`;
 }
 
 function allowedOrigins(req: FastifyRequest, config: Config): Set<string> {
-  const s = new Set<string>([`${req.protocol}://${req.host}`]);
+  const s = new Set<string>();
+  const host = requestHost(req);
+  if (host) s.add(`${requestProto(req)}://${host}`);
   if (config.baseUrl) s.add(config.baseUrl.origin);
   return s;
+}
+
+/**
+ * Whether a request is for the API. Decided by the route it matched as well as by its path as
+ * sent: the router decodes the path, so `/%61pi/auth/login` reaches /api/auth/login, and it used
+ * to skip every check below (rate limit, origin, request header, session).
+ */
+function isApiRequest(req: FastifyRequest): boolean {
+  const route = req.routeOptions?.url;
+  return req.url.startsWith('/api/') || (typeof route === 'string' && route.startsWith('/api/'));
 }
 
 /** Paths a session that still owes its second step may use. */
@@ -126,8 +156,8 @@ class RateLimiter {
 }
 
 function cspFor(req: FastifyRequest, nonce: string): string {
-  const host = req.host;
-  const connect = ["'self'", `wss://${host}`, `ws://${host}`];
+  const host = requestHost(req);
+  const connect = host ? ["'self'", `wss://${host}`, `ws://${host}`] : ["'self'"];
   const parts = [
     "default-src 'self'",
     "script-src 'self'",
@@ -173,7 +203,7 @@ export async function buildApp(deps: AppDeps): Promise<FastifyInstance> {
 
   app.addHook('onRequest', async (req, reply) => {
     const url = req.url;
-    if (!url.startsWith('/api/')) return;
+    if (!isApiRequest(req)) return;
     if (!apiLimiter.hit(req.ip)) {
       reply.code(429).header('Retry-After', '30').send({ error: 'Too many requests. Slow down a little.' });
       return reply;
@@ -205,7 +235,7 @@ export async function buildApp(deps: AppDeps): Promise<FastifyInstance> {
         if (!timingSafeEqualStr(sent, req.auth.session.csrf)) throw new HttpError(403, 'Your session changed. Reload the page.', 'bad-csrf');
       }
     }
-    const pathOnly = url.split('?')[0];
+    const pathOnly = req.routeOptions?.url ?? url.split('?')[0];
     if (req.auth?.session.kind === 'mfa' && !MFA_PATHS.has(pathOnly)) req.auth = null;
     if (req.auth?.session.kind === 'enroll' && !ENROLL_PATHS.has(pathOnly)) {
       throw new HttpError(403, 'Set up two-step sign-in to continue', 'enroll-required');
@@ -222,7 +252,7 @@ export async function buildApp(deps: AppDeps): Promise<FastifyInstance> {
     reply.header('X-Robots-Tag', 'noindex, nofollow');
     reply.header('Origin-Agent-Cluster', '?1');
     if (config.hsts) reply.header('Strict-Transport-Security', 'max-age=31536000; includeSubDomains');
-    if (req.url.startsWith('/api/')) {
+    if (isApiRequest(req)) {
       if (!reply.hasHeader('Cache-Control')) reply.header('Cache-Control', 'no-store');
       if (!reply.hasHeader('Content-Security-Policy')) reply.header('Content-Security-Policy', "default-src 'none'; frame-ancestors 'none'");
     } else if (!reply.hasHeader('Content-Security-Policy')) {
@@ -234,8 +264,7 @@ export async function buildApp(deps: AppDeps): Promise<FastifyInstance> {
   app.setErrorHandler((err: Error & { statusCode?: number; code?: string; validation?: unknown }, req, reply) => {
     const status = err instanceof HttpError ? err.statusCode : (err.statusCode ?? 500);
     if (status >= 500) req.log.error({ err, url: req.url }, 'request failed');
-    const message =
-      status >= 500 ? 'Something went wrong on the server' : err.code === 'FST_REQ_FILE_TOO_LARGE' ? 'That file is too large' : err.message;
+    const message = status >= 500 ? 'Something went wrong on the server' : err.code === 'FST_REQ_FILE_TOO_LARGE' ? 'That file is too large' : err.message;
     reply.code(status).send({ error: message, code: err instanceof HttpError ? err.code : undefined });
   });
 
@@ -265,10 +294,7 @@ export async function buildApp(deps: AppDeps): Promise<FastifyInstance> {
   const sendIndex = (req: FastifyRequest, reply: FastifyReply) => {
     const nonce = crypto.randomBytes(16).toString('base64');
     req.cspNonce = nonce;
-    reply
-      .type('text/html; charset=utf-8')
-      .header('Cache-Control', 'no-cache')
-      .send(loadIndex().replaceAll('__CSP_NONCE__', nonce));
+    reply.type('text/html; charset=utf-8').header('Cache-Control', 'no-cache').send(loadIndex().replaceAll('__CSP_NONCE__', nonce));
   };
 
   if (fs.existsSync(webDir)) {
@@ -311,15 +337,34 @@ export function attachCollab(app: FastifyInstance, deps: AppDeps): { close: () =
     socket.destroy();
   };
 
+  // Anything thrown from this listener used to stop the whole server: one request with a
+  // target like `//[::x` did it (new URL threw). Every upgrade now goes through a try.
   app.server.on('upgrade', (req: IncomingMessage, socket: Duplex, head: Buffer) => {
-    const url = new URL(req.url ?? '/', 'http://localhost');
-    if (url.pathname !== '/api/collab') return reject(socket, 404, 'Not Found');
+    socket.on('error', () => socket.destroy());
+    try {
+      upgrade(req, socket, head);
+    } catch (err) {
+      app.log.warn({ err }, 'refused a malformed WebSocket request');
+      try {
+        reject(socket, 400, 'Bad Request');
+      } catch {
+        socket.destroy();
+      }
+    }
+  });
+
+  const upgrade = (req: IncomingMessage, socket: Duplex, head: Buffer) => {
+    const target = req.url ?? '/';
+    if (target.split('?')[0] !== '/api/collab') return reject(socket, 404, 'Not Found');
     const ip = proxyaddr(req, trust);
     if (!limiter.hit(ip)) return reject(socket, 429, 'Too Many Requests');
     // Same-origin only (cross-site WebSocket hijacking).
-    const proto = trust(req.socket.remoteAddress ?? '', 0) && req.headers['x-forwarded-proto'] ? String(req.headers['x-forwarded-proto']).split(',')[0].trim() : (req.socket as { encrypted?: boolean }).encrypted ? 'https' : 'http';
-    const host = (trust(req.socket.remoteAddress ?? '', 0) && req.headers['x-forwarded-host'] ? String(req.headers['x-forwarded-host']).split(',')[0].trim() : req.headers.host) ?? '';
-    const allowed = new Set([`${proto}://${host}`]);
+    const viaProxy = trust(req.socket.remoteAddress ?? '', 0);
+    const fwdProto = viaProxy && req.headers['x-forwarded-proto'] ? String(req.headers['x-forwarded-proto']).split(',')[0].trim().toLowerCase() : '';
+    const proto = fwdProto === 'https' || (!fwdProto && (req.socket as { encrypted?: boolean }).encrypted) ? 'https' : 'http';
+    const host = String((viaProxy && req.headers['x-forwarded-host'] ? String(req.headers['x-forwarded-host']).split(',')[0].trim() : req.headers.host) ?? '');
+    const allowed = new Set<string>();
+    if (host.length <= 260 && HOST_RE.test(host)) allowed.add(`${proto}://${host}`);
     if (config.baseUrl) allowed.add(config.baseUrl.origin);
     const origin = req.headers.origin;
     if (!origin || !allowed.has(origin)) return reject(socket, 403, 'Forbidden');
@@ -330,48 +375,67 @@ export function attachCollab(app: FastifyInstance, deps: AppDeps): { close: () =
     if (!user || user.disabled) return reject(socket, 401, 'Unauthorized');
 
     wss.handleUpgrade(req, socket, head, (ws) => {
-      const headers = new Headers();
-      for (const h of ['user-agent', 'origin']) {
-        const v = req.headers[h];
-        if (typeof v === 'string') headers.set(h, v);
+      try {
+        accept(ws, req, user, session);
+      } catch (err) {
+        app.log.warn({ err }, 'dropped a live-editing connection that failed to start');
+        ws.terminate();
       }
-      const request = new Request(`http://localhost${req.url ?? '/'}`, { headers });
-      const context: CollabContext = { userId: user.id, sessionId: session.id, csrf: session.csrf, name: user.display_name, color: user.color };
-      const conn = collab.hocuspocus.handleConnection(ws as unknown as globalThis.WebSocket, request, context);
-      const set = bySession.get(session.id) ?? new Set<WebSocket>();
-      set.add(ws);
-      bySession.set(session.id, set);
-      let alive = true;
-      ws.on('message', (data: Buffer | ArrayBuffer | Buffer[], isBinary: boolean) => {
-        if (!isBinary) return;
-        const buf = Array.isArray(data) ? Buffer.concat(data) : Buffer.from(data as ArrayBuffer);
-        conn.handleMessage(new Uint8Array(buf.buffer, buf.byteOffset, buf.byteLength));
-      });
-      ws.on('pong', () => {
-        alive = true;
-        conn.touch();
-      });
-      const ping = setInterval(() => {
-        if (!alive) return ws.terminate();
-        alive = false;
-        ws.ping();
-      }, 20_000);
-      ws.on('close', (code: number, reason: Buffer) => {
-        clearInterval(ping);
-        set.delete(ws);
-        if (!set.size) bySession.delete(session.id);
-        conn.handleClose({ code, reason: reason.toString() });
-      });
-      ws.on('error', () => ws.terminate());
     });
-  });
+  };
+
+  const accept = (ws: WebSocket, req: IncomingMessage, user: UserRow, session: SessionRow) => {
+    const headers = new Headers();
+    for (const h of ['user-agent', 'origin']) {
+      const v = req.headers[h];
+      if (typeof v === 'string') {
+        try {
+          headers.set(h, v);
+        } catch {
+          /* not a valid header value: leave it out */
+        }
+      }
+    }
+    let request: Request;
+    try {
+      request = new Request(`http://localhost${req.url ?? '/'}`, { headers });
+    } catch {
+      request = new Request('http://localhost/api/collab', { headers });
+    }
+    const context: CollabContext = { userId: user.id, sessionId: session.id, csrf: session.csrf, name: user.display_name, color: user.color };
+    const conn = collab.hocuspocus.handleConnection(ws as unknown as globalThis.WebSocket, request, context);
+    const set = bySession.get(session.id) ?? new Set<WebSocket>();
+    set.add(ws);
+    bySession.set(session.id, set);
+    let alive = true;
+    ws.on('message', (data: Buffer | ArrayBuffer | Buffer[], isBinary: boolean) => {
+      if (!isBinary) return;
+      const buf = Array.isArray(data) ? Buffer.concat(data) : Buffer.from(data as ArrayBuffer);
+      conn.handleMessage(new Uint8Array(buf.buffer, buf.byteOffset, buf.byteLength));
+    });
+    ws.on('pong', () => {
+      alive = true;
+      conn.touch();
+    });
+    const ping = setInterval(() => {
+      if (!alive) return ws.terminate();
+      alive = false;
+      ws.ping();
+    }, 20_000);
+    ws.on('close', (code: number, reason: Buffer) => {
+      clearInterval(ping);
+      set.delete(ws);
+      if (!set.size) bySession.delete(session.id);
+      conn.handleClose({ code, reason: reason.toString() });
+    });
+    ws.on('error', () => ws.terminate());
+  };
 
   // Sessions can be revoked or expire while a socket is open.
   const sweep = setInterval(() => {
     for (const [sid, set] of bySession) {
       const row = db.prepare('SELECT s.expires_ms, u.disabled FROM sessions s JOIN users u ON u.id = s.user_id WHERE s.id = ?').get(sid) as
-        | { expires_ms: number; disabled: number }
-        | undefined;
+        { expires_ms: number; disabled: number } | undefined;
       if (!row || row.expires_ms < Date.now() || row.disabled) for (const ws of set) ws.close(4401, 'signed-out');
     }
   }, 60_000);

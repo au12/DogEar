@@ -198,6 +198,15 @@ export function loginRules(ip: string, username: string): ThrottleRule[] {
   ];
 }
 
+/**
+ * Second-step codes, counted per account and cleared only by a right code. The password step's
+ * counters are cleared by a right password, so someone who has the password could otherwise
+ * sign in again and again for fresh guesses from as many addresses as they like.
+ */
+export function mfaRule(userId: number): ThrottleRule {
+  return { key: `mfa:${userId}`, max: 10, windowMs: 30 * 60_000, lockMs: 15 * 60_000 };
+}
+
 /** Milliseconds until any of the rules unlocks, or 0 if none is locked. */
 export function throttleWait(db: DB, rules: ThrottleRule[]): number {
   const now = Date.now();

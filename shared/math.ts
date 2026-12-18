@@ -101,14 +101,45 @@ export interface MathSpan {
   display: boolean;
 }
 
-function inside(pos: number, ranges: ReadonlyArray<readonly [number, number]>): boolean {
-  for (const [a, b] of ranges) if (pos >= a && pos < b) return true;
-  return false;
+/** Sorted, non-overlapping ranges covering the same positions as `ranges`. */
+export function mergeRanges(ranges: ReadonlyArray<readonly [number, number]>): Array<[number, number]> {
+  const sorted = ranges.map(([a, b]): [number, number] => [a, b]).sort((x, y) => x[0] - y[0] || x[1] - y[1]);
+  const out: Array<[number, number]> = [];
+  for (const r of sorted) {
+    const last = out[out.length - 1];
+    if (last && r[0] <= last[1]) {
+      if (r[1] > last[1]) last[1] = r[1];
+    } else out.push(r);
+  }
+  return out;
 }
 
-/** Every piece of math in a whole note. `skip` holds ranges (code) where there's none. */
+/** Index of the first range (of sorted, non-overlapping ranges) that starts after `pos`. */
+function firstAfter(pos: number, ranges: ReadonlyArray<readonly [number, number]>): number {
+  let lo = 0;
+  let hi = ranges.length;
+  while (lo < hi) {
+    const mid = (lo + hi) >> 1;
+    if (ranges[mid][0] <= pos) lo = mid + 1;
+    else hi = mid;
+  }
+  return lo;
+}
+
+/** Whether `pos` is in one of the ranges, which must be sorted and non-overlapping (see mergeRanges). */
+export function insideRanges(pos: number, ranges: ReadonlyArray<readonly [number, number]>): boolean {
+  const i = firstAfter(pos, ranges) - 1;
+  return i >= 0 && pos < ranges[i][1];
+}
+
+/**
+ * Every piece of math in a whole note. `skip` holds ranges (code) where there's none.
+ * Takes time in proportion to the note's length, whatever is in it: this runs on the server
+ * every time a note is saved, so a note full of dollar signs mustn't hold everyone up.
+ */
 export function findMath(text: string, skip: ReadonlyArray<readonly [number, number]> = []): MathSpan[] {
   const out: MathSpan[] = [];
+  const skipped = mergeRanges(skip);
   const lines = text.split('\n');
   const starts: number[] = [];
   let off = 0;
@@ -116,10 +147,21 @@ export function findMath(text: string, skip: ReadonlyArray<readonly [number, num
     starts.push(off);
     off += l.length + 1;
   }
+  const lineAt = (j: number) => (j < lines.length ? lines[j].replace(/\r$/, '') : null);
+  // For each line, the next line at or after it that could close a block: looked up instead
+  // of searched for, so a note of unclosed `$$` lines doesn't scan a thousand lines for each.
+  const nextCloser = new Int32Array(lines.length + 1).fill(-1);
+  for (let j = lines.length - 1; j >= 0; j--) {
+    const end = (lineAt(j) as string).trimEnd();
+    nextCloser[j] = end.endsWith('$$') && !end.endsWith('\\$$') ? j : nextCloser[j + 1];
+  }
   const blocks: Array<[number, number]> = [];
   for (let i = 0; i < lines.length; i++) {
-    if (!opensBlockMath(lines[i]) || inside(starts[i], skip)) continue;
-    const m = matchBlockMath((j) => (j < lines.length ? lines[j].replace(/\r$/, '') : null), i);
+    if (!opensBlockMath(lines[i]) || insideRanges(starts[i], skipped)) continue;
+    const closer = nextCloser[i + 1];
+    const reachable = closer !== -1 && closer - i < MAX_BLOCK_LINES;
+    // With no closing line in reach, only `$$ … $$` on this one line can be math.
+    const m = matchBlockMath(reachable ? lineAt : (j) => (j === i ? lineAt(j) : null), i);
     if (!m) continue;
     const from = starts[i];
     const to = starts[m.lastLine] + lines[m.lastLine].length;
@@ -127,9 +169,9 @@ export function findMath(text: string, skip: ReadonlyArray<readonly [number, num
     blocks.push([from, to]);
     i = m.lastLine;
   }
-  const taken = [...skip, ...blocks];
+  const taken = mergeRanges([...skipped, ...blocks]);
   for (let i = text.indexOf('$'); i >= 0 && i < text.length; i = text.indexOf('$', i + 1)) {
-    if (inside(i, taken)) continue;
+    if (insideRanges(i, taken)) continue;
     let slashes = 0;
     for (let k = i - 1; k >= 0 && text.charCodeAt(k) === BACKSLASH; k--) slashes++;
     if (slashes % 2 === 1) continue;
@@ -138,7 +180,9 @@ export function findMath(text: string, skip: ReadonlyArray<readonly [number, num
       if (text.charCodeAt(i + 1) === DOLLAR) i++;
       continue;
     }
-    if (taken.some(([a]) => a > i && a < m.end)) continue;
+    // Math never runs into code or a block that starts after it.
+    const next = firstAfter(i, taken);
+    if (next < taken.length && taken[next][0] < m.end) continue;
     out.push({ from: i, to: m.end, tex: m.tex, display: m.display });
     i = m.end - 1;
   }

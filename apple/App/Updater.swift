@@ -192,6 +192,14 @@ final class Updater {
         guard try await tool("/usr/bin/codesign", "--verify", "--deep", "--strict", app.path) == 0 else {
             throw UpdateError("The downloaded app is damaged. Try again.")
         }
+        // Signed by the same developer as this app, not just signed by someone: the new app runs
+        // without Gatekeeper looking at it (see below), so any validly signed app would otherwise do.
+        if let team = await signingTeam(Bundle.main.bundleURL) {
+            let requirement = "=anchor apple generic and certificate leaf[subject.OU] = \"\(team)\""
+            guard try await tool("/usr/bin/codesign", "--verify", "--deep", "--strict", "-R", requirement, app.path) == 0 else {
+                throw UpdateError("The download isn't signed by DogEar's developer, so it wasn't installed. Download it from GitHub instead.")
+            }
+        }
         // Not from the internet as far as Gatekeeper is concerned: this app already is.
         _ = try? await tool("/usr/bin/xattr", "-dr", "com.apple.quarantine", app.path)
         return app
@@ -271,6 +279,34 @@ final class Updater {
     """#
 
     /// Runs a command-line tool and gives its exit status.
+    /// The Apple developer team that signed an app, or nil for an unsigned or ad-hoc signed one.
+    nonisolated static func signingTeam(_ app: URL) async -> String? {
+        guard let out = await toolOutput("/usr/bin/codesign", "-dv", "--verbose=2", app.path) else { return nil }
+        for line in out.split(whereSeparator: \.isNewline) where line.hasPrefix("TeamIdentifier=") {
+            let team = line.dropFirst("TeamIdentifier=".count).trimmingCharacters(in: .whitespaces)
+            return team.isEmpty || team == "not set" ? nil : team
+        }
+        return nil
+    }
+
+    /// What a tool printed (both streams), or nil if it couldn't start or failed.
+    nonisolated static func toolOutput(_ path: String, _ args: String...) async -> String? {
+        await withCheckedContinuation { (cont: CheckedContinuation<String?, Never>) in
+            let p = Process()
+            let pipe = Pipe()
+            p.executableURL = URL(fileURLWithPath: path)
+            p.arguments = args
+            p.standardInput = FileHandle.nullDevice
+            p.standardOutput = pipe
+            p.standardError = pipe
+            p.terminationHandler = { proc in
+                let data = pipe.fileHandleForReading.readDataToEndOfFile()
+                cont.resume(returning: proc.terminationStatus == 0 ? String(decoding: data, as: UTF8.self) : nil)
+            }
+            do { try p.run() } catch { cont.resume(returning: nil) }
+        }
+    }
+
     nonisolated static func tool(_ path: String, _ args: String...) async throws -> Int32 {
         try await withCheckedThrowingContinuation { (cont: CheckedContinuation<Int32, Error>) in
             let p = Process()

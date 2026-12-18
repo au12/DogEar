@@ -255,18 +255,37 @@ class Api(context: Context, private val cookieStore: CookieStore) {
     companion object {
         val JSON = "application/json; charset=utf-8".toMediaType()
 
-        /** "notes.example.com" → https://notes.example.com/ ; keeps http:// for addresses on the home network. */
+        /**
+         * "notes.example.com" → https://notes.example.com/ ; keeps http:// only for addresses on the
+         * home network. Anything else goes over https even when typed with http://, since a plain-http
+         * sign-in sends the password and the session over the internet for anyone on the way to read.
+         */
         fun normalizeServer(input: String): HttpUrl? {
             var s = input.trim().trimEnd('/')
             if (s.isEmpty()) return null
             if (!s.contains("://")) {
-                val host = s.substringBefore('/').substringBefore(':')
-                val local = host == "localhost" || host.endsWith(".local") || host.endsWith(".lan") || Regex("""^\d+\.\d+\.\d+\.\d+$""").matches(host)
-                s = (if (local) "http://" else "https://") + s
+                val authority = s.substringBefore('/')
+                val host = if (authority.startsWith("[")) authority.substringAfter('[').substringBefore(']') else authority.substringBefore(':')
+                s = (if (isHomeHost(host)) "http://" else "https://") + s
             }
-            val u = "$s/".toHttpUrlOrNull() ?: return null
+            var u = "$s/".toHttpUrlOrNull() ?: return null
             if (u.scheme != "http" && u.scheme != "https") return null
+            if (u.scheme == "http" && !isHomeHost(u.host)) u = u.newBuilder().scheme("https").port(if (u.port == 80) 443 else u.port).build()
             return u.newBuilder().query(null).fragment(null).build()
+        }
+
+        /** An address on the home network (or a tailnet), where plain http is acceptable. */
+        fun isHomeHost(raw: String): Boolean {
+            val host = raw.lowercase().removePrefix("[").removeSuffix("]")
+            if (host == "localhost" || listOf(".local", ".lan", ".home.arpa", ".internal", ".localhost").any { host.endsWith(it) }) return true
+            if (!host.contains('.') && !host.contains(':')) return host.isNotEmpty() // a bare name like "unraid"
+            val v4 = Regex("""^(\d{1,3})\.(\d{1,3})\.(\d{1,3})\.(\d{1,3})$""").find(host)
+            if (v4 != null) {
+                val (a, b) = v4.destructured.let { it.component1().toInt() to it.component2().toInt() }
+                return a == 10 || a == 127 || (a == 172 && b in 16..31) || (a == 192 && b == 168) || (a == 169 && b == 254) || (a == 100 && b in 64..127)
+            }
+            if (host.contains(':')) return host == "::1" || host.startsWith("fd") || host.startsWith("fc") || host.startsWith("fe80:")
+            return false
         }
     }
 }

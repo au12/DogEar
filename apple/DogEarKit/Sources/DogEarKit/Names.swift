@@ -36,22 +36,42 @@ public enum Names {
         return s
     }
 
-    /// "notes.example.com" → https://notes.example.com/ ; keeps http:// for addresses on the home network.
+    /// "notes.example.com" → https://notes.example.com/ ; keeps http:// only for addresses on the home
+    /// network. Anything else goes over https even when typed with http://: a plain-http sign-in sends
+    /// the password and the session over the internet for anyone on the way to read.
     public static func normalizeServer(_ input: String) -> URL? {
         var s = input.trimmingCharacters(in: .whitespacesAndNewlines)
         if let cut = s.firstIndex(where: { $0 == "?" || $0 == "#" }) { s = String(s[..<cut]) }
         while s.hasSuffix("/") { s.removeLast() }
         if s.isEmpty { return nil }
         if !s.contains("://") {
-            let host = String(s.split(separator: "/", maxSplits: 1).first ?? "").split(separator: ":").first.map(String.init) ?? ""
-            let isIP = host.range(of: "^\\d+\\.\\d+\\.\\d+\\.\\d+$", options: .regularExpression) != nil
-            let local = host == "localhost" || host.hasSuffix(".local") || host.hasSuffix(".lan") || host.hasSuffix(".home.arpa") || isIP
-            s = (local ? "http://" : "https://") + s
+            let authority = String(s.split(separator: "/", maxSplits: 1).first ?? "")
+            let host = authority.hasPrefix("[") ? String(authority.dropFirst().prefix(while: { $0 != "]" })) : (authority.split(separator: ":").first.map(String.init) ?? "")
+            s = (isHomeHost(host) ? "http://" : "https://") + s
         }
         guard var c = URLComponents(string: s + "/"), let scheme = c.scheme?.lowercased(), scheme == "http" || scheme == "https", let host = c.host, !host.isEmpty else { return nil }
+        if scheme == "http" && !isHomeHost(host) {
+            c.scheme = "https"
+            if c.port == 80 { c.port = nil }
+        }
         c.query = nil
         c.fragment = nil
         return c.url
+    }
+
+    /// An address on the home network (or a tailnet), where plain http is acceptable.
+    public static func isHomeHost(_ raw: String) -> Bool {
+        let host = raw.lowercased().trimmingCharacters(in: CharacterSet(charactersIn: "[]"))
+        if host == "localhost" || [".local", ".lan", ".home.arpa", ".internal", ".localhost"].contains(where: { host.hasSuffix($0) }) { return true }
+        if !host.contains(".") && !host.contains(":") { return !host.isEmpty } // a bare name like "unraid"
+        let octets = host.split(separator: ".", omittingEmptySubsequences: false).map { Int($0) }
+        if octets.count == 4, octets.allSatisfy({ ($0 ?? 256) <= 255 }) {
+            let a = octets[0] ?? 0
+            let b = octets[1] ?? 0
+            return a == 10 || a == 127 || (a == 172 && (16...31).contains(b)) || (a == 192 && b == 168) || (a == 169 && b == 254) || (a == 100 && (64...127).contains(b))
+        }
+        if host.contains(":") { return host == "::1" || host.hasPrefix("fd") || host.hasPrefix("fc") || host.hasPrefix("fe80:") }
+        return false
     }
 
     /// A path relative to a note's file ("../Recipes/Pancakes.md" from "Notes/Today.md"), or nil if it leaves the notes.

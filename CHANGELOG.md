@@ -1,5 +1,21 @@
 # Changelog
 
+## 1.5.1 (2026-12-18)
+
+A security release, from a penetration test and fuzzing of the server and the apps. Update soon if your DogEar is reachable from the internet. Details: [docs/security.md](docs/security.md).
+
+- Server: one malformed request could stop DogEar, without signing in. A broken live-editing request is now refused instead.
+- Sharing: someone you shared a notebook with could open any of your other notes and attachments by linking to them from the shared notebook, and copy your attachments into their own notes by moving a shared note there. Now a file opens for them only if it's in a notebook they can see, or it's an attachment that you linked from a note they can see (as with a Joplin import's `_resources`).
+- Sharing: creating a note with the id of someone else's note showed its title and preview. It now only says the id is taken.
+- Sign-in: wrong two-step codes are now limited per account (10, then a lock that doubles each time), not only per address, so someone who has your password can't keep guessing codes from many addresses.
+- Requests: a path written with escapes (`/%61pi/…`) skipped the rate limit and the request checks, and an `X-Forwarded-Host` header could add to the page's security policy. Both fixed.
+- Slow notes: a note full of brackets, backticks or dollar signs held the server up for seconds to minutes each time it was saved, and so did restoring an old version of a big note (40 seconds for 80 KB of changed text). Both now take a fraction of a second, and the parsers read code spans the way the page shows them.
+- Search: searching for text with a control character in it failed. Fixed.
+- Android: trusts only the system's certificate authorities, not ones added on the phone; uses plain http only for home-network and tailnet addresses (others switch to https); and opens only web and email links from notes.
+- iPhone, iPad and Mac: plain http only for home-network and tailnet addresses (others switch to https). On the Mac, **Check for Updates…** installs an update only if it's signed by DogEar's own developer team.
+- Container: installs the base image's security updates when it's built, and the Unraid template restarts DogEar if it ever stops on its own.
+- Builds: third-party steps in CI are pinned to exact versions, and each job gets only the permissions it needs.
+
 ## 1.5.0 (2026-12-13)
 
 - Mac: the app is signed with a Developer ID and notarized by Apple, so it opens without a warning, and macOS remembers what you've allowed it across updates.

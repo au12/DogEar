@@ -8,7 +8,9 @@ import { audit } from './auth.js';
 import { mimeFor, isInlineSafe, resolveIn } from './fsutil.js';
 import { HttpError, ID_RE, clampStr } from './util.js';
 
-function ftsQuery(input: string): string | null {
+function ftsQuery(raw: string): string | null {
+  // Control characters (a NUL above all) make SQLite's full-text query fail outright.
+  const input = raw.replace(/[\u0000-\u001f\u007f]/g, ' ');
   const terms: string[] = [];
   const re = /"([^"]+)"|(\S+)/g;
   let m: RegExpExecArray | null;

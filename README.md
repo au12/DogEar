@@ -239,13 +239,15 @@ All settings are environment variables. The Unraid template has the common ones.
 
 - **Accounts.** There's no public sign-up. The admin adds people and sends them an invite link (good for 7 days) or a password reset link (2 days). Passwords need at least 10 characters and are hashed with argon2id.
 - **Two-step sign-in.** Any authenticator app, plus 10 one-time recovery codes. A code can't be used twice. The admin can require two-step sign-in for everyone.
-- **Guessing passwords.** Sign-in attempts are limited per account and per address, with lockouts that double each time. Every failure is logged in a line fail2ban or CrowdSec can match: `dogear-security: authentication failure for "name" from 203.0.113.7`.
+- **Guessing passwords.** Sign-in attempts are limited per account and per address, and wrong two-step codes per account, with lockouts that double each time. Every failure is logged in a line fail2ban or CrowdSec can match: `dogear-security: authentication failure for "name" from 203.0.113.7`.
 - **Sessions.** Random tokens, stored hashed, in an HttpOnly cookie that is `__Host-` prefixed and Secure over HTTPS. Settings lists every device you're signed in on, and you can sign any of them out.
 - **Requests.** Every change needs a per-session token and must come from DogEar's own pages, so other sites can't act for you. The live-editing connection checks the origin and the session too, and closes when access to a note is removed.
 - **The page.** A content security policy with no inline scripts and no third-party content, `X-Content-Type-Options`, a strict referrer policy, and no framing.
-- **Files.** Paths can't escape your notes folder. Attachments are served with a sandboxing policy, and anything that isn't safe to show is downloaded instead. People can only open the files of notes they can see.
-- **The container.** Runs as `PUID:PGID`, not root, with `no-new-privileges`.
+- **Files.** Paths can't escape your notes folder. Attachments are served with a sandboxing policy, and anything that isn't safe to show is downloaded instead. People open only the files in notebooks they can see, and attachments the owner linked from a note they can see.
+- **The container.** Runs as `PUID:PGID`, not root, with `no-new-privileges`, and restarts if it stops.
 - **Activity.** Sign-ins, sharing and admin actions are recorded under **People and security → Activity**.
+
+A checklist for running DogEar on the internet, and the latest security review: [docs/security.md](docs/security.md).
 
 What DogEar doesn't do: encrypt your notes. They're plain files on your server, readable by anyone who can read that share. If that matters, use Unraid's encrypted drives.
 

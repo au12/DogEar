@@ -1,4 +1,4 @@
-import { findMath, texToPlain } from '../../shared/math.js';
+import { findMath, insideRanges, mergeRanges, texToPlain } from '../../shared/math.js';
 import path from 'node:path';
 
 /** Front matter at the very start of a note: `---` … `---` (or `...`). */
@@ -64,9 +64,17 @@ export function normalizeTag(t: string): string {
     .slice(0, 64);
 }
 
-/** Ranges of fenced code blocks and inline code spans, which never hold tags or links. */
+/**
+ * Ranges of fenced code blocks and inline code spans, which never hold tags or links, sorted
+ * and not overlapping.
+ *
+ * Everything in this file that reads a whole note takes time in proportion to the note's
+ * length, whatever is in it. It all runs on the server each time a note is saved, and the
+ * server does one thing at a time: a note of a hundred thousand backticks or brackets used to
+ * hold everyone up for several seconds. (server/test/slow-text.test.ts keeps it that way.)
+ */
 export function codeRanges(text: string): Array<[number, number]> {
-  const ranges: Array<[number, number]> = [];
+  const fences: Array<[number, number]> = [];
   const fence = /^ {0,3}(`{3,}|~{3,})(.*)$/gm;
   let m: RegExpExecArray | null;
   let open: { start: number; marker: string } | null = null;
@@ -78,33 +86,65 @@ export function codeRanges(text: string): Array<[number, number]> {
       if (marker[0] === '`' && rest.includes('`')) continue;
       open = { start: m.index, marker };
     } else if (marker[0] === open.marker[0] && marker.length >= open.marker.length && rest.trim() === '') {
-      ranges.push([open.start, m.index + m[0].length]);
+      fences.push([open.start, m.index + m[0].length]);
       open = null;
     }
   }
-  if (open) ranges.push([open.start, text.length]);
-  // Inline code outside fences.
-  const inline = /(`+)([^`]|[^`][\s\S]*?[^`])\1(?!`)/g;
-  while ((m = inline.exec(text))) {
-    const s = m.index;
-    if (!ranges.some(([a, b]) => s >= a && s < b)) ranges.push([s, s + m[0].length]);
+  if (open) fences.push([open.start, text.length]);
+
+  // Inline code, as CommonMark has it: a run of backticks, closed by the next run of the same
+  // length in the same paragraph (not past a blank line or a fenced block).
+  const runs: Array<{ pos: number; len: number; part: number }> = [];
+  const blank = /\n[ \t\r]*\n/g;
+  let nextBlank = blank.exec(text)?.index ?? -1;
+  let part = 0;
+  let f = 0;
+  for (let i = text.indexOf('`'); i >= 0; ) {
+    while (f < fences.length && fences[f][1] <= i) {
+      f++;
+      part++;
+    }
+    if (f < fences.length && i >= fences[f][0]) {
+      i = text.indexOf('`', fences[f][1]);
+      continue;
+    }
+    while (nextBlank !== -1 && nextBlank < i) {
+      part++;
+      nextBlank = blank.exec(text)?.index ?? -1;
+    }
+    let j = i + 1;
+    while (text.charCodeAt(j) === 96) j++;
+    runs.push({ pos: i, len: j - i, part });
+    i = text.indexOf('`', j);
+  }
+  // For each run, the next run of the same length in its paragraph.
+  const closer = new Int32Array(runs.length).fill(-1);
+  const seen = new Map<number, number>();
+  for (let k = runs.length - 1; k >= 0; k--) {
+    if (k < runs.length - 1 && runs[k + 1].part !== runs[k].part) seen.clear();
+    closer[k] = seen.get(runs[k].len) ?? -1;
+    seen.set(runs[k].len, k);
+  }
+  const ranges = fences;
+  for (let k = 0; k < runs.length; k++) {
+    const c = closer[k];
+    if (c === -1) continue;
+    ranges.push([runs[k].pos, runs[c].pos + runs[c].len]);
+    k = c;
   }
   return ranges.sort((a, b) => a[0] - b[0]);
 }
 
-/** Code and math: places where `#words` aren't tags and brackets aren't links. */
+/** Code and math: places where `#words` aren't tags and brackets aren't links. Sorted, not overlapping. */
 export function skipRanges(text: string): Array<[number, number]> {
   const code = codeRanges(text);
   const math = findMath(text, code).map((m): [number, number] => [m.from, m.to]);
-  return [...code, ...math].sort((a, b) => a[0] - b[0]);
+  return mergeRanges([...code, ...math]);
 }
 
+/** `ranges` as skipRanges gives them: sorted, not overlapping. */
 function inRanges(pos: number, ranges: Array<[number, number]>): boolean {
-  for (const [a, b] of ranges) {
-    if (pos < a) return false;
-    if (pos < b) return true;
-  }
-  return false;
+  return insideRanges(pos, ranges);
 }
 
 const TAG_RE = /(^|[\s(,;])#([\p{L}][\p{L}\p{N}_\-/]*)/gu;
@@ -129,7 +169,10 @@ export function allTags(text: string): string[] {
 }
 
 // [text](url "title") and ![alt](url). Destination may be <wrapped in angle brackets>.
-const MD_LINK_RE = /(!?)\[((?:\\.|[^\]\\])*)\]\(\s*(<[^>\n]*>|[^\s()]*(?:\([^\s()]*\)[^\s()]*)*)(\s+(?:"[^"\n]*"|'[^'\n]*'))?\s*\)/g;
+// Written so that reading a note never takes more than a pass or two over it: the link text
+// can't hold an unescaped "[", a <destination> can't hold "<" (both as in CommonMark), and the
+// space after "(" is taken whole. It's tried only where an unescaped "[" is (see mdLinks).
+const MD_LINK_AT = /(!?)\[((?:\\.|[^\]\[\\])*)\]\((?=(\s*))\3(<[^<>\n]*>|[^\s()]*(?:\([^\s()]*\)[^\s()]*)*)(\s+(?:"[^"\n]*"|'[^'\n]*'))?\s*\)/y;
 const WIKI_RE = /(!?)\[\[([^\[\]\n|#]+)(#[^\[\]\n|]*)?(\|[^\[\]\n]*)?\]\]/g;
 
 export interface LinkRef {
@@ -138,23 +181,49 @@ export interface LinkRef {
   target: string; // url for md links, title for wiki links
   start: number;
   end: number;
+  /** The rest of the link as written, for writing it back with a new target. */
+  label?: string;
+  title?: string;
+  heading?: string;
+  alias?: string;
+}
+
+const BACKSLASH = 92;
+
+/** Whether the character at `pos` is escaped: an odd number of backslashes before it. */
+function escaped(text: string, pos: number, from: number): boolean {
+  let n = 0;
+  for (let k = pos - 1; k >= from && text.charCodeAt(k) === BACKSLASH; k--) n++;
+  return n % 2 === 1;
+}
+
+/** Calls `visit` for each Markdown link or image from `from` on, in order. */
+function mdLinks(text: string, from: number, visit: (m: RegExpExecArray) => void): void {
+  for (let i = text.indexOf('[', from); i >= 0; i = text.indexOf('[', i + 1)) {
+    if (escaped(text, i, from)) continue; // "\[" is a bracket, not a link
+    const image = i > from && text.charCodeAt(i - 1) === 33 /* ! */ && !escaped(text, i - 1, from);
+    MD_LINK_AT.lastIndex = image ? i - 1 : i;
+    const m = MD_LINK_AT.exec(text);
+    if (!m) continue;
+    visit(m);
+    i = m.index + m[0].length - 1;
+  }
 }
 
 export function findLinks(text: string, ranges = skipRanges(text)): LinkRef[] {
   const out: LinkRef[] = [];
   const { bodyStart } = splitFrontMatter(text);
-  let m: RegExpExecArray | null;
-  MD_LINK_RE.lastIndex = bodyStart;
-  while ((m = MD_LINK_RE.exec(text))) {
-    if (inRanges(m.index, ranges)) continue;
-    let url = m[3];
+  mdLinks(text, bodyStart, (m) => {
+    if (inRanges(m.index, ranges)) return;
+    let url = m[4];
     if (url.startsWith('<')) url = url.slice(1, -1);
-    out.push({ kind: 'md', image: m[1] === '!', target: url, start: m.index, end: m.index + m[0].length });
-  }
+    out.push({ kind: 'md', image: m[1] === '!', target: url, start: m.index, end: m.index + m[0].length, label: m[2], title: m[5] });
+  });
+  let m: RegExpExecArray | null;
   WIKI_RE.lastIndex = bodyStart;
   while ((m = WIKI_RE.exec(text))) {
     if (inRanges(m.index, ranges)) continue;
-    out.push({ kind: 'wiki', image: m[1] === '!', target: m[2].trim(), start: m.index, end: m.index + m[0].length });
+    out.push({ kind: 'wiki', image: m[1] === '!', target: m[2].trim(), start: m.index, end: m.index + m[0].length, heading: m[3], alias: m[4] });
   }
   return out.sort((a, b) => a.start - b.start);
 }
@@ -215,23 +284,18 @@ export function rewriteLinks(
   let out = '';
   let last = 0;
   for (const l of links) {
-    const src = text.slice(l.start, l.end);
+    // A link inside another's text (an image in a link) was already written with it.
+    if (l.start < last) continue;
     let replaced: string | null = null;
     if (l.kind === 'md') {
       const next = mapUrl(l.target, l.image);
       if (next !== null && next !== l.target) {
-        MD_LINK_RE.lastIndex = 0;
-        replaced = src.replace(MD_LINK_RE, (_all, bang, label, _dest, title) => {
-          const dest = /[\s<>]/.test(next) ? `<${next}>` : next;
-          return `${bang}[${label}](${dest}${title ?? ''})`;
-        });
+        const dest = /[\s<>]/.test(next) ? `<${next}>` : next;
+        replaced = `${l.image ? '!' : ''}[${l.label ?? ''}](${dest}${l.title ?? ''})`;
       }
     } else if (mapWiki) {
       const next = mapWiki(l.target);
-      if (next !== null && next !== l.target) {
-        WIKI_RE.lastIndex = 0;
-        replaced = src.replace(WIKI_RE, (_all, bang, _t, heading, alias) => `${bang}[[${next}${heading ?? ''}${alias ?? ''}]]`);
-      }
+      if (next !== null && next !== l.target) replaced = `${l.image ? '!' : ''}[[${next}${l.heading ?? ''}${l.alias ?? ''}]]`;
     }
     if (replaced !== null) {
       out += text.slice(last, l.start) + replaced;
@@ -265,10 +329,14 @@ export function linkTargets(text: string, notePath: string): { wiki: string[]; p
   return { wiki: [...wiki].slice(0, 500), paths: [...paths].slice(0, 500) };
 }
 
+/** How much of a note makeExcerpt reads to find its couple of lines. */
+const EXCERPT_SOURCE_CHARS = 4000;
+
 export function makeExcerpt(text: string, title: string, max = 180): string {
   const { bodyStart } = splitFrontMatter(text);
   // Math reads as plain text: "$$ {47 \over C_f \sqrt{Mp}} $$" → "47 / C_f √Mp".
-  let s = text.slice(bodyStart);
+  // Only the start of the note is read: a preview is a line or two.
+  let s = text.slice(bodyStart, bodyStart + EXCERPT_SOURCE_CHARS);
   const math = findMath(s, codeRanges(s));
   for (let i = math.length - 1; i >= 0; i--) {
     const m = math[i];
@@ -284,11 +352,13 @@ export function makeExcerpt(text: string, title: string, max = 180): string {
   s = lines
     .filter((l) => !/^\s*(```|~~~)/.test(l) && !/^ {0,3}([-*_])(\s*\1){2,}\s*$/.test(l))
     .join(' ')
-    .replace(/!\[\[[^\]]*\]\]/g, ' ')
-    .replace(/!\[[^\]]*\]\([^)]*\)/g, ' ')
-    .replace(/\[\[([^\]|]*)\|?([^\]]*)\]\]/g, (_a, t, alias) => alias || t)
-    .replace(/\[([^\]]*)\]\([^)]*\)/g, '$1')
-    .replace(/<[^>]+>/g, ' ')
+    // No bracket inside a bracket: with one, a run of "[" took minutes (the parts of a pattern
+    // that can match the same brackets try every way of sharing them).
+    .replace(/!\[\[[^[\]]*\]\]/g, ' ')
+    .replace(/!\[[^[\]]*\]\([^()]*\)/g, ' ')
+    .replace(/\[\[([^[\]|]*)(?:\|([^[\]]*))?\]\]/g, (_a, t, alias) => alias || t)
+    .replace(/\[([^[\]]*)\]\([^()]*\)/g, '$1')
+    .replace(/<[^<>]+>/g, ' ')
     .replace(/(^|\s)(#{1,6}|>|[-*+]|\d+[.)])\s+/g, ' ')
     .replace(/\[[ xX]\]\s/g, '')
     .replace(/[*_~`]+/g, '')

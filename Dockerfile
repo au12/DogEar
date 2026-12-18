@@ -30,7 +30,8 @@ LABEL org.opencontainers.image.title="DogEar" \
       org.opencontainers.image.description="Self-hosted notes you can share and edit together, kept as plain Markdown files" \
       org.opencontainers.image.source="https://github.com/au12/DogEar" \
       org.opencontainers.image.licenses="MIT"
-RUN apk add --no-cache su-exec tini
+# Security fixes released since the base image was built, then the two tools the entrypoint needs.
+RUN apk upgrade --no-cache && apk add --no-cache su-exec tini
 WORKDIR /app
 COPY --from=deps /app/node_modules ./node_modules
 COPY --from=build /src/server/dist ./server/dist

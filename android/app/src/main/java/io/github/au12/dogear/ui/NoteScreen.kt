@@ -619,6 +619,12 @@ private fun openLink(context: Context, repo: Repo, nav: Nav, notePath: String, s
         openAttachment(context, repo, filePath.groupValues[1].toLong(), Uri.decode(filePath.groupValues[2]), setBusy, say)
         return
     }
+    // Like the web app: web pages and email only. Another app's links (tel:, intent:, a payment
+    // app's) can be written into a shared note by someone else.
+    if (uri.scheme?.lowercase() !in setOf("http", "https", "mailto")) {
+        say("DogEar only opens web and email links.")
+        return
+    }
     try {
         context.startActivity(Intent(Intent.ACTION_VIEW, uri).addCategory(Intent.CATEGORY_BROWSABLE))
     } catch (e: ActivityNotFoundException) {

@@ -5,7 +5,7 @@ import { history } from 'prosemirror-history';
 import { gapCursor } from 'prosemirror-gapcursor';
 import { dropCursor } from 'prosemirror-dropcursor';
 import { tableEditing } from 'prosemirror-tables';
-import diff from 'fast-diff';
+import { boundedDiff } from '../../../shared/textdiff';
 import * as Y from 'yjs';
 import type { Awareness } from 'y-protocols/awareness';
 import { type BlockInfo, isBlank, type Model as ParsedModel, parseDocument, serializePlain, serializeWithRanges } from './markdown';
@@ -442,9 +442,9 @@ export function createRichEditor(opts: RichEditorOptions): RichEditor {
       const cur = shadow.toString();
       shadowDoc.transact(() => {
         let pos = 0;
-        for (const [op, str] of diff(cur, md)) {
-          if (op === diff.EQUAL) pos += str.length;
-          else if (op === diff.DELETE) shadow.delete(pos, str.length);
+        for (const [op, str] of boundedDiff(cur, md)) {
+          if (op === 0) pos += str.length;
+          else if (op === -1) shadow.delete(pos, str.length);
           else {
             shadow.insert(pos, str);
             pos += str.length;

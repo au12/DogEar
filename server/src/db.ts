@@ -181,6 +181,9 @@ const MIGRATIONS: string[] = [
   );
   CREATE INDEX trash_space ON trash(space_id);
   `,
+  // v2: whether the space's owner put a link in a note (see Store.fileAccess). Links that are
+  // already there count as the owner's, so nothing that opens today stops opening.
+  `ALTER TABLE note_links ADD COLUMN by_owner INTEGER NOT NULL DEFAULT 1;`,
 ];
 
 export function openDb(file: string): DB {
