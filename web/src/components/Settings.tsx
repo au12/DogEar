@@ -4,6 +4,7 @@ import { ArrowLeft, Monitor, Smartphone } from 'lucide-preact';
 import { api, ApiError } from '../lib/api';
 import { me, pendingChanges, toast, trashDays, version } from '../lib/state';
 import { navigate, openNote } from '../lib/router';
+import { filesState, isInstalled } from '../lib/files';
 import { KEEP_OFFLINE_KEY, docSync, forceFullSync, keepOffline } from '../lib/sync';
 import { formatBytes, fullTime, relTime } from '../lib/util';
 import { TotpSetup } from './Auth';
@@ -385,6 +386,7 @@ function OfflinePanel() {
   const [keep, setKeep] = useState(keepOffline());
   const [est, setEst] = useState<{ usage?: number; quota?: number } | null>(null);
   const [persisted, setPersisted] = useState<boolean | null>(null);
+  const files = filesState.value;
   useEffect(() => {
     void navigator.storage?.estimate?.().then(setEst);
     void navigator.storage?.persisted?.().then(setPersisted);
@@ -411,7 +413,8 @@ function OfflinePanel() {
         </label>
         <p class="hint" style={{ marginTop: '10px' }}>
           With this on, you can open and edit any note without a connection. Changes go to the server, and come back from it, as soon as you're online.
-          Off: only notes you've opened are kept.
+          {isInstalled() ? ' Every picture and file in your notes is kept too.' : ' Install DogEar as an app to keep every picture and file too; in a browser tab, only the ones you\'ve looked at are kept.'}{' '}
+          Off: only what you've opened is kept.
         </p>
       </div>
       <div class="card">
@@ -420,6 +423,13 @@ function OfflinePanel() {
           {est?.usage !== undefined ? `${formatBytes(est.usage)} used` : 'Storage size unknown'}
           {persisted === true ? ', protected from automatic clean-up.' : persisted === false ? '. The browser may clear it when space runs low; installing DogEar as an app helps.' : '.'}
         </p>
+        {files && files.total > 0 && (
+          <p>
+            {files.have === files.total
+              ? `Pictures and files: all ${files.total} are here.`
+              : `Pictures and files: ${files.have} of ${files.total} are here${files.running ? ', getting the rest…' : files.full ? ". The browser won't give DogEar room for the rest." : '.'}`}
+          </p>
+        )}
         <p>{pendingChanges.value ? `${pendingChanges.value} change${pendingChanges.value === 1 ? '' : 's'} waiting to be sent.` : 'Nothing waiting to be sent.'}</p>
         <button
           class="btn"

@@ -37,7 +37,7 @@ Pick the **DogEar-iOS** or **DogEar-macOS** scheme. To run on your own iPhone, c
 What's where:
 
 - `DogEarKit/` is the data layer, in plain Foundation (it builds and tests on Linux too): the server's API, the copy of everything on the device (SQLite), the outbox that sends changes in order, and syncing, the same way as the web and Android apps.
-- `App/` is the SwiftUI app for both platforms. The note editor is the same page the Android app uses (`mobile/editor`), in a WKWebView; the app serves it from the bundle, fetches pictures with your session (and keeps them for offline), and runs the live-editing connection itself.
+- `App/` is the SwiftUI app for both platforms. The note editor is the same page the Android app uses (`mobile/editor`), in a WKWebView; the app serves it from the bundle, shows pictures from the device's own copy (every picture and file is downloaded with the notes, see `FileStore` in DogEarKit), and runs the live-editing connection itself.
 - `UITests/` signs in to a real server, reads and writes notes, checks that the server got them, and takes the screenshots.
 
 ## Tests

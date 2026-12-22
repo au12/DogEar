@@ -1,5 +1,19 @@
 # Changelog
 
+## 1.5.2 (2026-12-21)
+
+The apps now keep everything for offline: every note, every picture and every attached file, whether or not you've opened it on that device. Update the server too: the apps ask it for the list of files.
+
+- Android, iPhone, iPad and Mac: pictures and attached files (PDFs, documents, anything) are downloaded with the notes. Before, a picture was kept only once you'd looked at it, in the cache that the system clears when it wants space, and other files were never kept, so they needed a connection every time.
+- Each download is checked against the server's size and version. One that's cut short is fetched again, a file that changes on the server is replaced, and one that no note uses any more is removed. Downloads go on where they stopped, and in the background when the system allows it.
+- Settings, Offline says how many notes, and how many pictures and files, are on the device, so you can check before you travel. It also says if there isn't room for the rest.
+- Pictures show at once from the device, instead of waiting for the server first. Away from home that could take many seconds a picture.
+- One note that couldn't be synced (a very long one, say) no longer stops the notes after it from reaching the device.
+- Web: the installed app opens and works offline again. One wrong entry in its list of files stopped browsers from setting up its offline mode (in 1.5.1, and maybe before). Installed as an app, it now keeps every picture and file too; a browser tab still keeps only the ones you've looked at.
+- An attached Markdown file (`.md`) opens. DogEar used to look for a note by that name.
+- iPhone, iPad and Mac: files with `#` or `%` in their name open.
+- Signing out also removes the pictures and files kept on the device.
+
 ## 1.5.1 (2026-12-18)
 
 A security release, from a penetration test and fuzzing of the server and the apps. Update soon if your DogEar is reachable from the internet. Details: [docs/security.md](docs/security.md).

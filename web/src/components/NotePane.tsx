@@ -144,7 +144,8 @@ async function followLink(note: Note, kind: 'url' | 'wiki' | 'tag', value: strin
   }
   const p = resolveRelative(note.path, value);
   if (!p) return;
-  if (/\.md$/i.test(p)) {
+  // An attached Markdown file is a file, not a note.
+  if (/\.md$/i.test(p) && !/(^|\/)_(attachments|resources)\//i.test(p)) {
     const target = findByPath(note.spaceId, p);
     if (target) return newTab ? window.open(`/n/${target.id}`, '_blank') : openNote(target.id);
     toast("That note doesn't exist (any more).");

@@ -22,7 +22,7 @@
 - **Apps for Android, iPhone, iPad and Mac.** Native apps that keep your notes on the device for offline use, with the same editor and live editing, and everything the web app does. See [Android app](#android-app) and [iPhone, iPad and Mac](#iphone-ipad-and-mac).
 - **Your notes are files.** Every note is a Markdown file named after its title, in a folder for its notebook: `notes/adam/Work/Quote checklist.md`. Open them in any editor, over SMB, in VS Code or Obsidian, and DogEar picks up the change, even in a note someone has open. Your notes never live in a database, so a corrupt database can't take them with it.
 - **Write together, live.** Share a notebook and you both type in the same note at the same time, with each other's cursor and name, like Google Docs. Edits are merged character by character, so nobody's typing is lost and there are no conflict copies.
-- **Offline, both ways.** Install DogEar as an app on your phone or computer. Your notes stay on the device: edit with no signal, and everything syncs in both directions when you're back, merged with whatever changed meanwhile.
+- **Offline, both ways.** Install DogEar as an app on your phone or computer. Your notes stay on the device, with every picture and file in them: open and edit them with no signal, and everything syncs in both directions when you're back, merged with whatever changed meanwhile.
 - **Built for a knowledge base.** Notebooks inside notebooks, `#tags`, `[[wiki links]]` with autocomplete and backlinks, full-text search, pictures and attachments, checklists, tables and a reading view. Rename or move a note and the links to it follow.
 - **Hard to lose anything.** Deleted notes and notebooks go to a trash, including files deleted over the network, and every note keeps a version history you can compare and restore.
 - **Safe on the internet.** Two-step sign-in, invite-only accounts, argon2id passwords, rate-limited sign-in, a strict content security policy and an activity log. See [Security](#security).
@@ -58,7 +58,7 @@ DogEar was written to replace Joplin for a household. Here's the honest comparis
 | Math | A visual formula editor, typeset as you write (LaTeX if you want it) | LaTeX, in the preview |
 | Two people in one note | Live, with cursors, like Google Docs | Shared notebooks sync, but edits made at the same time become conflict copies |
 | Editing files outside the app | Yes, and the change shows up in the app | Only through an export and import |
-| Offline | The apps and the installed web app keep your notes on the device | Native apps, fully offline |
+| Offline | The apps and the installed web app keep your notes, pictures and files on the device | Native apps, fully offline |
 | Apps | Android, iPhone, iPad and Mac, and a web app you install from the browser (Windows, Linux and the rest) | Native apps for Windows, macOS, Linux, Android and iOS |
 | End-to-end encryption | No: the server reads plain files, which is the point | Yes |
 | Web clipper, plugins | No | Yes |
@@ -124,7 +124,7 @@ Other proxies work the same way. Caddy needs nothing more than `reverse_proxy <s
 
 On your phone, download `DogEar-<version>.apk` from the [latest release](https://github.com/au12/DogEar/releases/latest) and open it; Android asks once to allow installing apps from your browser. Sign in with your server's address, the one you use in the browser: `https://notes.example.com`, or `http://192.168.1.10:3643` at home. To update, install the newer APK over it.
 
-- Your notes are kept on the phone, so they open and can be written in with no signal. Changes sync both ways when you're back, merged with whatever changed meanwhile. (Settings can keep only the notes you've opened instead.)
+- Your notes, and every picture and file in them, are kept on the phone, so they open and can be written in with no signal. **Settings** says when everything is there. Changes sync both ways when you're back, merged with whatever changed meanwhile. (Settings can keep only what you've opened instead.)
 - The same editor as the web app, with a formatting bar above the keyboard: checklists, lists, links, pictures and formulas, text styles under **T**, and tables, dividers, code, quotes and links to other notes under **+**.
 - A formula keyboard for math: fractions, powers, roots, functions, symbols and Greek letters, typeset as you tap them.
 - Write in a note at the same time as someone else, with their cursor.
@@ -143,7 +143,7 @@ If your server asks everyone to use two-step sign-in, set it up on the web first
 
 ## iPhone, iPad and Mac
 
-Each release has `DogEar-<version>.ipa` for the iPhone and iPad (iOS 18 or newer) and `DogEar-<version>-mac.zip` for the Mac (macOS 15 or newer, Apple silicon and Intel). They do everything the web app does, keep your notes on the device so they work offline, and edit live with everyone else.
+Each release has `DogEar-<version>.ipa` for the iPhone and iPad (iOS 18 or newer) and `DogEar-<version>-mac.zip` for the Mac (macOS 15 or newer, Apple silicon and Intel). They do everything the web app does, keep your notes on the device with every picture and file in them so it all works offline, and edit live with everyone else.
 
 - On a Mac: the notebooks, the list and the note side by side, a formatting toolbar, menus with keyboard shortcuts, Settings in its own window, and **Check for Updates…** in the DogEar menu, which installs a newer release and reopens by itself.
 - On an iPhone: one column at a time, a formatting bar above the keyboard, swipe a note to dog-ear it or move it to the trash, and **New note** when you press and hold the app icon.

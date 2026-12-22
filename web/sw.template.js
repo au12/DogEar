@@ -3,6 +3,7 @@ const VERSION = '__VERSION__';
 const ASSETS = __ASSETS__;
 const SHELL = `dogear-shell-${VERSION}`;
 const FILES = 'dogear-files';
+const KEPT = 'dogear-files-kept'; // every file the notes use, kept by the installed app (web/src/lib/files.ts)
 const MAX_FILES = 400;
 
 self.addEventListener('install', (event) => {
@@ -64,6 +65,9 @@ async function trim(cache) {
 
 /** Pictures and attachments: show the saved copy at once, refresh it in the background. */
 async function file(request) {
+  // The page keeps these up to date itself. By address: opening a file asks differently than showing it.
+  const kept = (await caches.has(KEPT)) && (await (await caches.open(KEPT)).match(request.url, { ignoreVary: true }));
+  if (kept) return kept;
   const cache = await caches.open(FILES);
   const hit = await cache.match(request);
   const fresh = fetch(request)
@@ -84,7 +88,8 @@ self.addEventListener('fetch', (event) => {
   if (request.method !== 'GET') return;
   const url = new URL(request.url);
   if (url.origin !== self.location.origin) return;
-  if (url.pathname.startsWith('/api/files/')) return event.respondWith(file(request));
+  // no-store: the page fetching a file to keep, which has to come from the server.
+  if (url.pathname.startsWith('/api/files/')) return request.cache === 'no-store' ? undefined : event.respondWith(file(request));
   if (url.pathname.startsWith('/api/') || url.pathname === '/healthz') return;
   if (request.mode === 'navigate') return event.respondWith(page(request));
   if (url.pathname.startsWith('/assets/') || ASSETS.includes(url.pathname)) return event.respondWith(asset(request));

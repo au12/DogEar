@@ -9,7 +9,9 @@ function serviceWorker(): Plugin {
   return {
     name: 'dogear-sw',
     apply: 'build',
-    generateBundle(_opts, bundle) {
+    // After Vite's own steps, which drop chunks that turned out to hold only CSS: with one of
+    // those still on the list, no browser could install the service worker.
+    generateBundle: { order: 'post', handler(_opts, bundle) {
       // Precache the app itself; code-language modes and other lazy chunks are cached when first used.
       const entry = Object.values(bundle).find((c) => c.type === 'chunk' && c.isEntry);
       const keep = new Set<string>();
@@ -36,6 +38,11 @@ function serviceWorker(): Plugin {
         fileName: 'sw.js',
         source: template.replace('__VERSION__', version).replace('__ASSETS__', JSON.stringify(assets)),
       });
+    } },
+    writeBundle(opts) {
+      const sw = fs.readFileSync(path.join(opts.dir!, 'sw.js'), 'utf8');
+      const missing = (JSON.parse(/const ASSETS = (\[.*?\]);/s.exec(sw)![1]) as string[]).filter((f) => !fs.existsSync(path.join(opts.dir!, f)));
+      if (missing.length) this.error(`sw.js lists files that aren't there, so it couldn't be installed: ${missing.join(', ')}`);
     },
   };
 }

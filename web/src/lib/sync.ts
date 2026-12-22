@@ -1,6 +1,7 @@
 import * as Y from 'yjs';
 import { batch } from '@preact/signals';
 import { ApiError, api, getCsrf, isNetworkError } from './api';
+import { fileSync } from './files';
 import { idbAll, idbBulk, idbClearAll, idbDelete, idbGet, idbPut } from './idb';
 import { applyRemote, isOpen, localState, openDirty, seedLocalDoc, setPendingHook, textOfState, type DocRecord } from './docs';
 import {
@@ -257,6 +258,7 @@ export async function docSync(): Promise<void> {
   } finally {
     docSyncRunning = false;
     void updatePending();
+    if (reachable.value) void fileSync(keepOffline);
   }
 }
 

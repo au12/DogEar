@@ -16,6 +16,17 @@ From the review of December 2026 ([docs/security.md](docs/security.md)). Each ha
 - **Apps:** plain http only to home-network and tailnet hosts (`Api.isHomeHost`, `Names.isHomeHost`); notes open only web and email links outside the app (Apple also `tel:`); the Mac updater installs only builds signed by the running app's team.
 - **CI:** third-party actions pinned to a commit with the tag in a comment; each job declares only the permissions it needs.
 
+## Offline rules
+
+The apps keep **every** note, picture and file, opened before or not. Adam relies on it.
+
+- **Never keep anything for offline in a cache folder** (`cacheDir`, Caches): the system empties those. Files live in `FileStore` (Android `noBackupFilesDir/files`, Apple Application Support), and in the `dogear-files-kept` cache of the installed web app.
+- **`/api/offline-files` is the list to keep**, from `fileTargets` in `server/src/markdown.ts`. A new way of putting a file in a note has to be added there (and to `offline-files.test.ts`), or that file is missing offline. It never lists what `fileAccess` would refuse.
+- **A file counts as kept only when its size and tag match the list.** Settings, Offline shows the counts from what's on the disk, never from what was attempted.
+- **The device's copy is shown first,** without waiting for the server.
+- Tests: `OfflineTest` (Android) and `testEverythingIsHereWithTheServerGone` (Apple) sync, take the server away, and open everything.
+- `sw.js` may only list files the build wrote (checked in `vite.config.ts`): one 404 and no browser installs it.
+
 ## Releases
 
 Bump `VERSION` and `MARKETING_VERSION` in `apple/project.yml`, add the `CHANGELOG.md` entry, and rewrite `docs/release-notes.md` (the GitHub release's text) in the same commit.
