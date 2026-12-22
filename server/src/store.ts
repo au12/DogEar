@@ -21,6 +21,7 @@ import {
   ATTACHMENTS_DIR,
   TRASH_DIR,
   existsSync,
+  fileEtag,
   isAssetDirName,
   isIgnoredName,
   readText,
@@ -29,6 +30,7 @@ import {
 } from './fsutil.js';
 import {
   allTags,
+  fileTargets,
   findLinks,
   frontMatterDate,
   linkTargets,
@@ -1171,6 +1173,61 @@ export class Store {
       const rel = joinRel(folderRel, ATTACHMENTS_DIR, name);
       return { url: relativeUrl(cur.path, rel), path: rel, name };
     });
+  }
+
+  /** What each note's text points at, kept until the text (or where the note is) changes. */
+  private fileRefs = new Map<string, { key: string; files: Array<{ spaceId: number; path: string }> }>();
+
+  /**
+   * Every picture and file in the notes this person can see, with its size and tag, so an app can
+   * keep them all for offline and tell which of its copies are out of date. Only files that exist
+   * and that fileAccess would serve them.
+   */
+  async filesFor(userId: number): Promise<Array<{ spaceId: number; path: string; size: number; etag: string }>> {
+    const pause = () => new Promise<void>((r) => setImmediate(r));
+    const rows = this.db.prepare('SELECT id, rowid AS rid, hash FROM notes WHERE deleted = 0').all() as Array<{ id: string; rid: number; hash: string }>;
+    const live = new Map(rows.map((r) => [r.id, r]));
+    for (const id of this.fileRefs.keys()) if (!live.has(id)) this.fileRefs.delete(id);
+    const body = this.db.prepare('SELECT body FROM notes_fts WHERE rowid = ?');
+
+    const wanted = new Map<string, { spaceId: number; path: string }>();
+    let read = 0;
+    for (const n of this.syncFor(userId, 0, 0).notes) {
+      const row = live.get(n.id);
+      if (!row) continue;
+      const key = `${n.spaceId}/${n.path}\n${row.hash}`;
+      let refs = this.fileRefs.get(n.id);
+      if (refs?.key !== key) {
+        const text = (body.get(row.rid) as { body: string } | undefined)?.body ?? '';
+        refs = { key, files: fileTargets(text, n.spaceId, n.path) };
+        this.fileRefs.set(n.id, refs);
+        // The first time reads every note: let other requests in between.
+        read += text.length;
+        if (read > 500_000) {
+          read = 0;
+          await pause();
+        }
+      }
+      for (const f of refs.files) wanted.set(`${f.spaceId}/${f.path}`, f);
+    }
+
+    const out: Array<{ spaceId: number; path: string; size: number; etag: string }> = [];
+    const all = [...wanted.values()];
+    for (let i = 0; i < all.length; i += 64) {
+      const found = await Promise.all(
+        all.slice(i, i + 64).map(async (f) => {
+          if (!this.user(f.spaceId) || !this.fileAccess(userId, f.spaceId, f.path)) return null;
+          try {
+            const st = await fsp.lstat(resolveIn(this.spaceRoot(f.spaceId), f.path));
+            return st.isFile() ? { ...f, size: st.size, etag: fileEtag(st) } : null;
+          } catch {
+            return null; // a link to nothing
+          }
+        }),
+      );
+      for (const f of found) if (f) out.push(f);
+    }
+    return out;
   }
 
   // ---------------------------------------------------------------- sync

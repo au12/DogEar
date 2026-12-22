@@ -3,7 +3,7 @@
 // note is saved. Before the December 2026 review, each input below held it up for seconds
 // (findLinks on 128 KB of "[\": 3.3 s; codeRanges and findMath grew the same way).
 import { describe, expect, it } from 'vitest';
-import { allTags, codeRanges, findLinks, linkTargets, makeExcerpt, rebaseRelativeLinks, rewriteLinks } from '../src/markdown.js';
+import { allTags, codeRanges, fileTargets, findLinks, linkTargets, makeExcerpt, rebaseRelativeLinks, rewriteLinks } from '../src/markdown.js';
 import { findMath } from '../../shared/math.js';
 
 const SIZE = 200_000;
@@ -23,6 +23,11 @@ const inputs: Record<string, string> = {
   'dollar words': rep('$a '),
   'tags': rep('#a/'),
   'wiki brackets': rep('[['),
+  'open tags': rep('<img '),
+  'open attributes': rep('<img src="a '),
+  'attribute spaces': rep('<a href' + ' '.repeat(50)),
+  'link definitions': rep('[a]:\n'),
+  'file addresses': rep('/api/files/1/'),
   'mixed': rep('[`$<(\\#!]'),
 };
 
@@ -32,6 +37,7 @@ const fns: Record<string, (t: string) => unknown> = {
   findLinks: (t) => findLinks(t),
   allTags: (t) => allTags(t),
   linkTargets: (t) => linkTargets(t, 'a/b/note.md'),
+  fileTargets: (t) => fileTargets(t, 1, 'a/b/note.md'),
   makeExcerpt: (t) => makeExcerpt(t, 'note'),
   rewriteLinks: (t) => rewriteLinks(t, (u) => `x/${u}`, (w) => `${w}!`),
   rebaseRelativeLinks: (t) => rebaseRelativeLinks(t, 'a/b/note.md', 'c/note.md'),

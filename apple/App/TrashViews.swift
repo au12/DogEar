@@ -217,7 +217,7 @@ struct TrashDetailView: View {
         loaded = false
         error = nil
         guard t.kind == "note" else { return }
-        if controller == nil { controller = EditorPool.take(api: repo.api) }
+        if controller == nil { controller = EditorPool.take(repo: repo) }
         do {
             let text = try await repo.trashText(t.id)
             guard shownId == t.id else { return }  // another item was picked meanwhile

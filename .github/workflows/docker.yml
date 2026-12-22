@@ -301,6 +301,7 @@ jobs:
         run: |
           mkdir -p ci-data/config ci-data/notes
           sh scripts/demo-notes.sh ci-data/notes
+          cp icon.png ci-data/notes/alex/_resources/fence-plan.png
           DOGEAR_CONFIG=$PWD/ci-data/config DOGEAR_NOTES=$PWD/ci-data/notes DOGEAR_ADMIN_USER=alex DOGEAR_ADMIN_PASSWORD=correct-horse-battery \
             nohup node server/dist/index.js > server.log 2>&1 &
           for i in $(seq 1 60); do curl -sf http://localhost:3643/healthz && break; sleep 1; done

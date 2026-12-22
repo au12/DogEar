@@ -3,7 +3,7 @@ package io.github.au12.dogear.editor
 import android.app.Activity
 import android.content.Context
 import android.os.Looper
-import io.github.au12.dogear.data.Api
+import io.github.au12.dogear.data.Repo
 
 /**
  * One editor page kept loaded and waiting, so opening a note doesn't wait for a WebView to
@@ -17,33 +17,33 @@ object EditorPool {
     private var spare: EditorBridge? = null
 
     /** A page for a note screen: the spare if there's a good one, or a new one. */
-    fun take(context: Context, api: Api, paper: Int, onEvent: (EditorEvent) -> Unit): EditorBridge {
+    fun take(context: Context, repo: Repo, paper: Int, onEvent: (EditorEvent) -> Unit): EditorBridge {
         val s = spare
         spare = null
-        if (s != null && !s.destroyed && s.owner === context && s.api === api && s.webView.parent == null) {
+        if (s != null && !s.destroyed && s.owner === context && s.api === repo.api && s.webView.parent == null) {
             s.rebind(onEvent)
             s.setPaper(paper)
             return s
         }
         s?.destroy()
-        return EditorBridge(context, api, paper, onEvent)
+        return EditorBridge(context, repo.api, repo.files, paper, onEvent)
     }
 
     /** Starts loading a spare page, if there isn't one already. */
-    fun prepare(context: Context, api: Api, paper: Int) {
+    fun prepare(context: Context, repo: Repo, paper: Int) {
         val s = spare
-        if (s != null && !s.destroyed && s.owner === context && s.api === api) return
+        if (s != null && !s.destroyed && s.owner === context && s.api === repo.api) return
         s?.destroy()
-        spare = runCatching { EditorBridge(context, api, paper) {} }.getOrNull()
+        spare = runCatching { EditorBridge(context, repo.api, repo.files, paper) {} }.getOrNull()
     }
 
     /**
      * The same, once the app has nothing else to do (making a WebView takes the main thread for
      * a moment, the first one in a while much longer): not in the middle of a scroll or an animation.
      */
-    fun prepareWhenIdle(context: Context, api: Api, paper: Int) {
+    fun prepareWhenIdle(context: Context, repo: Repo, paper: Int) {
         Looper.getMainLooper().queue.addIdleHandler {
-            if (context !is Activity || !context.isDestroyed) prepare(context, api, paper)
+            if (context !is Activity || !context.isDestroyed) prepare(context, repo, paper)
             false
         }
     }

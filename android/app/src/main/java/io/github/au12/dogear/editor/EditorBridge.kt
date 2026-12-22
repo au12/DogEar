@@ -21,7 +21,7 @@ import androidx.webkit.WebViewClientCompat
 import androidx.webkit.WebViewCompat
 import androidx.webkit.WebViewFeature
 import io.github.au12.dogear.data.Api
-import io.github.au12.dogear.data.ApiException
+import io.github.au12.dogear.data.FileStore
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonNull
@@ -41,8 +41,6 @@ import okhttp3.WebSocketListener
 import okio.ByteString
 import okio.ByteString.Companion.toByteString
 import java.io.ByteArrayInputStream
-import java.io.File
-import java.security.MessageDigest
 import java.util.concurrent.ConcurrentHashMap
 import io.github.au12.dogear.data.json as Json
 
@@ -77,13 +75,12 @@ sealed interface EditorEvent {
  * until the page has drawn the note, so opening a note never flashes white.
  */
 @SuppressLint("SetJavaScriptEnabled")
-class EditorBridge(context: Context, val api: Api, paper: Int, onEvent: (EditorEvent) -> Unit) {
+class EditorBridge(context: Context, val api: Api, private val files: FileStore, paper: Int, onEvent: (EditorEvent) -> Unit) {
     private val main = Handler(Looper.getMainLooper())
     private val sockets = ConcurrentHashMap<Int, WebSocket>()
     private var replyProxy: JavaScriptReplyProxy? = null
     private var ready = false
     private val queue = ArrayDeque<String>()
-    private val filesDir = File(context.cacheDir, "files").apply { mkdirs() }
     private var onEvent: (EditorEvent) -> Unit = onEvent
 
     /** The activity the WebView was made for (a spare page is only used there). */
@@ -296,37 +293,29 @@ class EditorBridge(context: Context, val api: Api, paper: Int, onEvent: (EditorE
 
     // ---------------------------------------------------------------- pictures
 
+    /** The copy on the phone at once (the file sync keeps it fresh), or fetched and kept. */
     private fun fileResponse(path: String): WebResourceResponse {
         val spaceId = path.substringBefore('/').toLongOrNull() ?: return notFound()
         val rest = path.substringAfter('/', "")
         if (rest.isEmpty() || rest.split('/').any { it == ".." }) return notFound()
-        val encoded = rest.split('/').joinToString("/") { Uri.encode(it) }
-        val key = sha1("$spaceId/$rest")
-        val body = File(filesDir, key)
-        val meta = File(filesDir, "$key.meta")
-        val cachedType = meta.takeIf { it.exists() }?.readLines()
-        val etag = cachedType?.getOrNull(1)?.takeIf { it.isNotBlank() && body.exists() }
+        files.get(spaceId, rest)?.let { k ->
+            runCatching { return WebResourceResponse(k.type ?: guessType(rest), null, k.file.inputStream()) }
+        }
         try {
-            api.file(spaceId, encoded, etag).use { res ->
-                when {
-                    res.code == 304 && body.exists() -> return cached(body, cachedType?.firstOrNull())
-                    res.isSuccessful -> {
-                        val bytes = res.body.bytes()
-                        val type = res.header("Content-Type")?.substringBefore(';') ?: guessType(rest)
-                        body.writeBytes(bytes)
-                        meta.writeText("$type\n${res.header("ETag") ?: ""}\n")
-                        return WebResourceResponse(type, null, ByteArrayInputStream(bytes))
-                    }
-                    else -> if (res.code == 404) return notFound()
-                }
+            val ticket = files.ticket()
+            api.file(spaceId, rest).use { res ->
+                if (!res.isSuccessful) return notFound()
+                val bytes = res.body.bytes()
+                val type = res.header("Content-Type")?.substringBefore(';') ?: guessType(rest)
+                // No room to keep it: it still shows.
+                runCatching { files.save(spaceId, rest, type, res.header("ETag"), bytes.size.toLong(), ticket, ByteArrayInputStream(bytes)) }
+                return WebResourceResponse(type, null, ByteArrayInputStream(bytes))
             }
         } catch (e: Exception) {
-            if (e !is java.io.IOException && e !is ApiException) Log.w(TAG, "picture failed", e)
+            if (e !is java.io.IOException) Log.w(TAG, "picture failed", e)
         }
-        return if (body.exists()) cached(body, cachedType?.firstOrNull()) else notFound()
+        return notFound()
     }
-
-    private fun cached(f: File, type: String?) = WebResourceResponse(type ?: guessType(f.name), null, f.inputStream())
 
     private fun notFound() = WebResourceResponse("text/plain", "utf-8", 404, "Not Found", emptyMap(), ByteArrayInputStream(ByteArray(0)))
 
@@ -340,8 +329,6 @@ class EditorBridge(context: Context, val api: Api, paper: Int, onEvent: (EditorE
         "heic" -> "image/heic"
         else -> "application/octet-stream"
     }
-
-    private fun sha1(s: String): String = MessageDigest.getInstance("SHA-1").digest(s.toByteArray()).joinToString("") { "%02x".format(it) }
 
     companion object {
         const val HOST = "appassets.androidplatform.net"

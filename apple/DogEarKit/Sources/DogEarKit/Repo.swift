@@ -71,6 +71,8 @@ public final class Repo {
     public private(set) var sharesOut: [ShareOut] = []
     public private(set) var sharesIn: [ShareIn] = []
     public private(set) var sync = SyncState()
+    /// How many of the pictures and files in the notes are on the device.
+    public private(set) var filesState = FilesState()
     /// Note text as last saved on the device (for previews, sending and downloading).
     public private(set) var localTexts: [String: String] = [:]
     public var message: Message?
@@ -85,12 +87,20 @@ public final class Repo {
     @ObservationIgnored public var onNoteOnServer: ((String) -> Void)?
     /// Asks the system to sync in the background later (set by the app).
     @ObservationIgnored public var scheduleBackgroundSync: (() -> Void)?
+    /// Asks the system for time later to finish bringing pictures and files down (set by the app).
+    @ObservationIgnored public var scheduleBackgroundFiles: (() -> Void)?
 
     @ObservationIgnored private var cursor: Int64 = 0
     @ObservationIgnored private var epoch: Int64 = 0
     @ObservationIgnored private let pullGate = Gate()
     @ObservationIgnored private let outboxGate = Gate()
     @ObservationIgnored private let docGate = Gate()
+    @ObservationIgnored private let filesGate = Gate()
+    @ObservationIgnored private var filesChecked: Date?
+    @ObservationIgnored private var filesAgain = false
+    /// Something changed since the last look: there may be files to get.
+    @ObservationIgnored private var filesPending = false
+    @ObservationIgnored private var filesLater: Task<Void, Never>?
     @ObservationIgnored private var events: EventStream?
     @ObservationIgnored private var eventsRetry: Task<Void, Never>?
     @ObservationIgnored private var soonTask: Task<Void, Never>?
@@ -143,6 +153,8 @@ public final class Repo {
         sharesIn = decode([ShareIn].self, store.meta("sharesIn")) ?? []
         trashDays = Int(store.meta("trashDays") ?? "") ?? 30
         localTexts = store.docTexts()
+        filesState = decode(FilesState.self, store.meta("files")) ?? FilesState()
+        filesState.running = false
         if me != nil && !folders.isEmpty { stage = .ready }
         refreshPending()
     }
@@ -351,7 +363,10 @@ public final class Repo {
     }
 
     private func wipeLocal() {
+        filesLater?.cancel()
         store.wipe()
+        filesState = FilesState()
+        filesChecked = nil
         cursor = 0
         epoch = 0
         folders = [:]
@@ -380,6 +395,7 @@ public final class Repo {
         } else {
             stopEvents()
             scheduleBackgroundSync?()
+            if prefs.keepAll && (filesPending || filesGate.isBusy || filesState.missing > 0) { scheduleBackgroundFiles?() }
         }
     }
 
@@ -396,7 +412,9 @@ public final class Repo {
         guard stage == .ready, me != nil else { return }
         await processOutbox()
         await pull()
+        guard sync.reachable else { return }
         await docSync()
+        Task { await fileSync() }
     }
 
     public func pull() async {
@@ -465,47 +483,255 @@ public final class Repo {
         defer { docGate.leave() }
         guard me != nil else { return }
         let metas = store.allDocMeta()
+        let kept = store.keptStates()
         let keepAll = prefs.keepAll
-        let ids = notes.values.filter { n in
+        let todo = notes.values.filter { n in
             if n.local || n.id == openNoteId { return false }
-            if let d = metas[n.id] { return d.dirty || d.rev < n.rev }
-            return keepAll
-        }.sorted { $0.updatedMs > $1.updatedMs }.map(\.id)
-        var start = 0
-        while start < ids.count {
-            let chunk = Array(ids[start..<min(start + 20, ids.count)])
-            start += 20
-            var versions: [String: Int64] = [:]
-            let items: [YItemIn] = chunk.map { id in
-                let d = metas[id]
-                let send = d?.dirty == true && notes[id]?.writable == true
-                if let d { versions[id] = d.version }
-                return YItemIn(id: id, update: send ? (store.state(id) ?? Repo.emptyState).base64EncodedString() : nil, full: true)
-            }
-            let res: YSyncResponse
+            guard let d = metas[n.id] else { return keepAll }
+            return d.dirty || d.rev < n.rev || !kept(n.id)
+        }.sorted { $0.updatedMs > $1.updatedMs }
+        outer: for chunk in Repo.batches(todo) {
             do {
-                res = try await api.ysync(items)
-            } catch let e as APIError {
-                DogEarLog.write("ysync: \(e.status) \(e.message)")
-                if e.offline { sync.reachable = false }
-                break
+                try await exchange(chunk, metas)
             } catch {
-                DogEarLog.write("ysync: \(error)")
-                break
-            }
-            for item in res.items {
-                if let err = item.error {
-                    DogEarLog.write("ysync \(item.id): \(err)")
-                    if (err == "gone" || err == "forbidden") && store.docMeta(item.id)?.dirty != true { store.removeDoc(item.id) }
+                guard let e = error as? APIError, e.status != 401 else { break }
+                DogEarLog.write("ysync: \(e.status) \(e.message)")
+                if chunk.count == 1 {
+                    if e.offline {
+                        sync.reachable = false
+                        break
+                    }
                     continue
                 }
-                guard let update = item.update, let bytes = Data(serverBase64: update) else { continue }
-                if item.id == openNoteId { continue }
-                store.saveFromServer(item.id, state: bytes, text: item.text, rev: item.rev ?? 0, expectVersion: versions[item.id])
+                // One note the server (or a proxy) can't manage mustn't hold up the rest: go one
+                // by one. If the server is what's gone, the first of them says so.
+                for id in chunk {
+                    do {
+                        try await exchange([id], metas)
+                    } catch {
+                        guard let x = error as? APIError, x.status != 401 else { break outer }
+                        DogEarLog.write("ysync \(id): \(x.status) \(x.message)")
+                        if x.offline {
+                            sync.reachable = false
+                            break outer
+                        }
+                    }
+                }
             }
         }
         localTexts = store.docTexts()
         refreshPending()
+    }
+
+    /// Notes to sync in one request: at most 20, and not too much text, so one with a long note in
+    /// it is answered before the connection gives up.
+    static func batches(_ notes: [Note]) -> [[String]] {
+        var out: [[String]] = []
+        var size: Int64 = 0
+        for n in notes {
+            if out.isEmpty || out[out.count - 1].count >= 20 || size + n.size > 1_000_000 {
+                out.append([])
+                size = 0
+            }
+            out[out.count - 1].append(n.id)
+            size += n.size
+        }
+        return out
+    }
+
+    /// One round of note text with the server: what changed here goes up, what it has comes back.
+    private func exchange(_ ids: [String], _ metas: [String: DocMeta]) async throws {
+        var versions: [String: Int64] = [:]
+        let items: [YItemIn] = ids.map { id in
+            let d = metas[id]
+            let send = d?.dirty == true && notes[id]?.writable == true
+            if let d { versions[id] = d.version }
+            return YItemIn(id: id, update: send ? (store.state(id) ?? Repo.emptyState).base64EncodedString() : nil, full: true)
+        }
+        for item in try await api.ysync(items).items {
+            if let err = item.error {
+                DogEarLog.write("ysync \(item.id): \(err)")
+                if (err == "gone" || err == "forbidden") && store.docMeta(item.id)?.dirty != true { store.removeDoc(item.id) }
+                continue
+            }
+            guard let update = item.update, let bytes = Data(serverBase64: update) else { continue }
+            if item.id == openNoteId { continue }
+            store.saveFromServer(item.id, state: bytes, text: item.text, rev: item.rev ?? 0, expectVersion: versions[item.id])
+        }
+    }
+
+    // MARK: - Pictures and files
+
+    /// How many notes there are, and how many have their text on the device.
+    public func notesKept() -> (have: Int, total: Int) {
+        let metas = store.allDocMeta()
+        let kept = store.keptStates()
+        return (notes.values.filter { $0.local || (metas[$0.id] != nil && kept($0.id)) }.count, notes.count)
+    }
+
+    private static let filesEvery: TimeInterval = 10
+    private static let filesRetry: TimeInterval = 5 * 60
+    /// Room to leave on the device.
+    private static let spareBytes: Int64 = 200 * 1024 * 1024
+
+    /// Brings every picture and file in the notes onto the device, replaces the ones that changed
+    /// and forgets the ones no note uses. With "Keep every note" off, only looks after the ones
+    /// opened before. What's fetched stays fetched: a run that's cut short goes on where it was.
+    ///
+    /// `wait`: for a background task, which has to last as long as the work does.
+    public func fileSync(wait: Bool = false) async {
+        guard me != nil, stage == .ready else { return }
+        if filesGate.isBusy && !wait {
+            filesAgain = true
+            return
+        }
+        await filesGate.enter()
+        defer { filesGate.leave() }
+        var later: TimeInterval = 0
+        // Every save anywhere starts a sync; asking for the whole list each time is too much.
+        let since = filesChecked.map { Date().timeIntervalSince($0) } ?? .infinity
+        if since >= 0 && since < Repo.filesEvery {
+            later = Repo.filesEvery - since
+            filesPending = true
+        } else {
+            filesAgain = false
+            filesPending = false
+            let done = await fetchFiles()
+            if filesState.running { filesState.running = false }
+            if done { filesChecked = Date() }
+            if filesAgain {
+                later = Repo.filesEvery
+                filesPending = true
+            } else if (!done || filesState.missing > 0) && !filesState.full && prefs.keepAll { later = Repo.filesRetry }
+        }
+        if later > 0 && !wait && me != nil {
+            filesLater?.cancel()
+            filesLater = Task {
+                try? await Task.sleep(nanoseconds: UInt64(later * 1_000_000_000))
+                if Task.isCancelled { return }
+                // Its own task from here: another sync asking for a later one mustn't stop this one.
+                Task { await fileSync() }
+            }
+        }
+    }
+
+    /// False: the server couldn't be reached (or stopped answering), so there's more to do.
+    private func fetchFiles() async -> Bool {
+        let files = store.files
+        let ticket = files.ticket
+        let list: [OfflineFile]
+        do {
+            list = try await api.offlineFiles()
+        } catch let e as APIError where e.status == 404 {
+            saveFilesState(FilesState(oldServer: true), ticket)
+            return true
+        } catch {
+            DogEarLog.write("files: \(error)")
+            return false
+        }
+        let keepAll = prefs.keepAll
+        // Looking at thousands of files takes a moment: off the main thread.
+        let (stale, wanted) = await Task.detached { () -> (Int, [OfflineFile]) in
+            files.prune(keep: list)
+            let stale = list.filter { !files.isCurrent($0) }
+            // Small ones first: most notes are whole sooner.
+            return (stale.count, stale.filter { keepAll || files.get($0.spaceId, $0.path) != nil }.sorted { $0.size < $1.size })
+        }.value
+        saveFilesState(FilesState(total: list.count, have: list.count - stale, known: true, running: !wanted.isEmpty), ticket)
+        if wanted.isEmpty { return true }
+
+        var next = 0
+        var full = false
+        var lost = false
+        await withTaskGroup(of: Void.self) { group in
+            for _ in 0..<3 {
+                group.addTask { @MainActor in
+                    while !lost, !Task.isCancelled, next < wanted.count {
+                        if keepAll && !self.prefs.keepAll { break }  // switched off meanwhile
+                        let f = wanted[next]
+                        next += 1
+                        if let free = files.freeSpace(), free < f.size + Repo.spareBytes {
+                            full = true
+                            break
+                        }
+                        // Stays well under the server's limit on requests, so nothing else waits for this.
+                        try? await Task.sleep(nanoseconds: 180_000_000)
+                        switch await self.fetchFile(f, ticket) {
+                        case .yes: if ticket == files.ticket { self.filesState.have += 1 }
+                        case .no: break
+                        case .unreachable: lost = true
+                        }
+                    }
+                }
+            }
+        }
+        // Counted from what's really here, not from what was attempted.
+        let have = await Task.detached { list.filter { files.isCurrent($0) }.count }.value
+        saveFilesState(FilesState(total: list.count, have: have, known: true, full: full), ticket)
+        return !lost && !Task.isCancelled
+    }
+
+    private enum Fetched { case yes, no, unreachable }
+
+    private func fetchFile(_ f: OfflineFile, _ ticket: Int) async -> Fetched {
+        for attempt in 1...4 {
+            if Task.isCancelled || ticket != store.files.ticket { return .unreachable }
+            do {
+                let (tmp, res) = try await api.file(spaceId: f.spaceId, path: f.path)
+                try store.files.save(f.spaceId, f.path, type: Repo.type(res), etag: f.etag, size: f.size, ticket: ticket, from: tmp)
+                return .yes
+            } catch let e as APIError {
+                DogEarLog.write("file \(f.path): \(e.status) \(e.message)")
+                switch e.status {
+                case 401: return .unreachable
+                case 0:
+                    if attempt >= 3 {
+                        // A file that won't come, or a server that's gone?
+                        if let a = await authError(), a.offline { return .unreachable }
+                        return .no
+                    }
+                    try? await Task.sleep(nanoseconds: UInt64(attempt) * 2_000_000_000)
+                case 429: try? await Task.sleep(nanoseconds: 30_000_000_000)
+                case 500...: try? await Task.sleep(nanoseconds: 5_000_000_000)
+                default: return .no
+                }
+            } catch is CancellationError {
+                return .unreachable
+            } catch {
+                DogEarLog.write("file \(f.path): \(error)")
+                return .no
+            }
+        }
+        return .no
+    }
+
+    private func authError() async -> APIError? {
+        do {
+            _ = try await api.authState()
+            return nil
+        } catch {
+            return error as? APIError ?? APIError(0, "Can't reach the server")
+        }
+    }
+
+    private static func type(_ res: HTTPURLResponse) -> String? {
+        res.value(forHTTPHeaderField: "Content-Type")?.components(separatedBy: ";")[0]
+    }
+
+    private func saveFilesState(_ s: FilesState, _ ticket: Int) {
+        guard ticket == store.files.ticket else { return }  // signed out meanwhile
+        if filesState != s { filesState = s }
+        store.setMeta("files", encode(s))
+    }
+
+    /// A file from a note: the copy here, or fetched (and kept) now.
+    public func openFile(_ spaceId: Int64, _ path: String) async throws -> KeptFile {
+        if let kept = store.files.get(spaceId, path) { return kept }
+        let ticket = store.files.ticket
+        let (tmp, res) = try await api.file(spaceId: spaceId, path: path)
+        try store.files.save(spaceId, path, type: Repo.type(res), etag: res.value(forHTTPHeaderField: "ETag"), size: nil, ticket: ticket, from: tmp)
+        guard let kept = store.files.get(spaceId, path) else { throw APIError(500, "The file couldn't be kept") }
+        return kept
     }
 
     // MARK: - The outbox

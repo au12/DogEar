@@ -264,6 +264,13 @@ class SmokeTest {
         }
         assertTrue("The new note reached the server", found)
 
+        // Every note, picture and file is on the phone by now, opened or not.
+        val repo = (ctx.applicationContext as DogEarApp).repo
+        val kept = { repo.filesState.value.run { known && total > 0 && missing == 0 } && repo.notesKept().run { first == second } }
+        val filesBy = System.currentTimeMillis() + 60_000
+        while (!kept() && System.currentTimeMillis() < filesBy) Thread.sleep(500)
+        assertTrue("Everything is on the phone (files ${repo.filesState.value}, notes ${repo.notesKept()})", kept())
+
         moreScreens()
     }
 

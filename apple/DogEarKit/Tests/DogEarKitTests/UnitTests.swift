@@ -49,6 +49,10 @@ final class NamesTests: XCTestCase {
         XCTAssertEqual(Names.resolve("../Work/Plan%20B.md", from: "Recipes/Waffles.md"), "Work/Plan B.md")
         XCTAssertEqual(Names.resolve("_resources/a.png#x", from: "Top.md"), "_resources/a.png")
         XCTAssertNil(Names.resolve("../../x.md", from: "A.md"))
+        XCTAssertEqual(Names.resolve("_attachments/Q%231%20100%25.pdf#page=2", from: "Work/A.md"), "Work/_attachments/Q#1 100%.pdf")
+        XCTAssertEqual(Names.encodePath("Work/_attachments/Q#1 100%.pdf"), "Work/_attachments/Q%231%20100%25.pdf")
+        XCTAssertTrue(Names.isAttachment("Work/_attachments/readme.md"))
+        XCTAssertFalse(Names.isAttachment("Work/readme.md"))
     }
 
     func testInviteLinks() {
@@ -161,5 +165,57 @@ final class StoreTests: XCTestCase {
         XCTAssertNil(s.docMeta("n"))
         XCTAssertNil(s.state("n"))
         XCTAssertTrue(s.outbox().isEmpty)
+    }
+}
+
+final class FileStoreTests: XCTestCase {
+    private func temp(_ s: String) throws -> URL {
+        let u = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        try Data(s.utf8).write(to: u)
+        return u
+    }
+
+    func testKeepsOnlyWholeCurrentFiles() throws {
+        let dir = FileManager.default.temporaryDirectory.appendingPathComponent("files-\(UUID().uuidString)")
+        let store = FileStore(directory: dir)
+        let f = OfflineFile(spaceId: 1, path: "a/b.png", size: 4, etag: "\"t1\"")
+        XCTAssertThrowsError(try store.save(1, f.path, type: "image/png", etag: f.etag, size: 5, ticket: store.ticket, from: try temp("data")))
+        XCTAssertNil(store.get(1, f.path))
+        try store.save(1, f.path, type: "image/png", etag: "W/\"t1\"", size: 4, ticket: store.ticket, from: try temp("data"))
+        XCTAssertTrue(store.isCurrent(f))
+        XCTAssertFalse(store.isCurrent(OfflineFile(spaceId: 1, path: f.path, size: 4, etag: "\"t2\"")))
+        XCTAssertFalse(store.isCurrent(OfflineFile(spaceId: 1, path: f.path, size: 9, etag: f.etag)))
+        XCTAssertEqual(store.get(1, f.path)?.type, "image/png")
+        // No note uses it any more: kept for a day, then gone. One still in use stays.
+        let later = Date().addingTimeInterval(2 * 24 * 60 * 60)
+        store.prune(keep: [])
+        XCTAssertNotNil(store.get(1, f.path))
+        store.prune(keep: [f], now: later)
+        XCTAssertNotNil(store.get(1, f.path))
+        store.prune(keep: [], now: later)
+        XCTAssertNil(store.get(1, f.path))
+        // A download that ends after signing out doesn't land.
+        let ticket = store.ticket
+        store.wipe()
+        XCTAssertThrowsError(try store.save(1, f.path, type: nil, etag: f.etag, size: 4, ticket: ticket, from: try temp("data")))
+        XCTAssertEqual(try FileManager.default.contentsOfDirectory(atPath: dir.path), [])
+    }
+
+    func testRemovesOnlyItsOwnOldCache() throws {
+        let dir = FileManager.default.temporaryDirectory.appendingPathComponent("old-\(UUID().uuidString)")
+        try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+        let own = "cbf29ce484222325cbf29ce484222325"
+        for n in [own, own + ".meta", "someone-elses", "notes.meta"] { try Data("x".utf8).write(to: dir.appendingPathComponent(n)) }
+        FileStore.removeOldCache(dir)
+        XCTAssertEqual(try FileManager.default.contentsOfDirectory(atPath: dir.path).sorted(), ["notes.meta", "someone-elses"])
+    }
+
+    @MainActor
+    func testLongNotesGoInSmallerBatches() async throws {
+        func note(_ id: String, _ size: Int) throws -> Note {
+            try JSONDecoder().decode(Note.self, from: Data("{\"id\":\"\(id)\",\"spaceId\":1,\"folderId\":\"f\",\"path\":\"\(id).md\",\"title\":\"\(id)\",\"size\":\(size)}".utf8))
+        }
+        XCTAssertEqual(Repo.batches(try (1...25).map { try note("n\($0)", 10) }).map(\.count), [20, 5])
+        XCTAssertEqual(Repo.batches([try note("a", 3_000_000), try note("b", 1), try note("c", 1)]), [["a"], ["b", "c"]])
     }
 }

@@ -123,6 +123,13 @@ data class SearchHit(val id: String, val spaceId: Long, val folderId: String, va
 @Serializable
 data class Attachment(val name: String = "", val path: String = "", val url: String = "", val mime: String = "")
 
+/** A picture or file in a note, as the server has it now (what to keep for offline). */
+@Serializable
+data class OfflineFile(val spaceId: Long, val path: String, val size: Long = 0, val etag: String = "")
+
+@Serializable
+data class OfflineFiles(val files: List<OfflineFile> = emptyList())
+
 @Serializable
 data class ErrorBody(val error: String? = null, val code: String? = null)
 

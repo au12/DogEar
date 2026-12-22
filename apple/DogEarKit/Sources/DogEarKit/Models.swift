@@ -373,6 +373,38 @@ public struct SearchHit: Decodable, Hashable, Identifiable, Sendable {
     }
 }
 
+/// A picture or file in a note, as the server has it now (what to keep for offline).
+public struct OfflineFile: Codable, Hashable, Sendable {
+    public var spaceId: Int64
+    public var path: String
+    public var size: Int64
+    public var etag: String
+
+    public init(spaceId: Int64, path: String, size: Int64, etag: String) {
+        self.spaceId = spaceId
+        self.path = path
+        self.size = size
+        self.etag = etag
+    }
+}
+
+struct OfflineFiles: Decodable { let files: [OfflineFile] }
+
+/// The pictures and files in notes: how many there are, and how many of them are on the device.
+public struct FilesState: Codable, Equatable, Sendable {
+    public var total = 0
+    public var have = 0
+    /// The server was asked at least once (0 of 0 is an answer then).
+    public var known = false
+    public var running = false
+    /// The device hasn't the room for the rest.
+    public var full = false
+    /// The server is older than 1.5.2 and can't say which files there are.
+    public var oldServer = false
+
+    public var missing: Int { total - have }
+}
+
 public struct Attachment: Decodable, Sendable {
     public var name: String
     public var path: String

@@ -92,6 +92,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
 import io.github.au12.dogear.BuildConfig
+import io.github.au12.dogear.data.FilesState
 import io.github.au12.dogear.data.ApiException
 import io.github.au12.dogear.data.Repo
 import io.github.au12.dogear.data.SearchHit
@@ -320,7 +321,7 @@ fun TrashPreviewScreen(repo: Repo, nav: Nav, item: TrashItem, snackbar: Snackbar
     }
     val bridge = remember(item.id) {
         if (item.kind != "note") null
-        else EditorBridge(context, repo.api, (if (dark) DarkPaper else LightPaper).paper.toArgb()) { e ->
+        else EditorBridge(context, repo.api, repo.files, (if (dark) DarkPaper else LightPaper).paper.toArgb()) { e ->
             if (e is EditorEvent.OpenLink && Uri.parse(e.href).scheme in setOf("http", "https", "mailto")) {
                 runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(e.href))) }
             }
@@ -447,7 +448,14 @@ fun SettingsScreen(repo: Repo, nav: Nav, snackbar: SnackbarHostState) {
     val sync by repo.sync.collectAsState()
     var signingOut by remember { mutableStateOf(false) }
     var storage by remember { mutableStateOf<Long?>(null) }
-    LaunchedEffect(sync.lastSyncedMs) { storage = withContext(Dispatchers.IO) { repo.storageUsed() } }
+    val files by repo.filesState.collectAsState()
+    var notesKept by remember { mutableStateOf<Pair<Int, Int>?>(null) }
+    LaunchedEffect(sync.lastSyncedMs, sync.syncing, files.have / 25, files.running) {
+        withContext(Dispatchers.IO) {
+            storage = repo.storageUsed()
+            notesKept = repo.notesKept()
+        }
+    }
     Scaffold(
         containerColor = p.paper,
         snackbarHost = { SnackbarHost(snackbar) },
@@ -490,11 +498,15 @@ fun SettingsScreen(repo: Repo, nav: Nav, snackbar: SnackbarHostState) {
             Row(Modifier.fillMaxWidth().clickableRow { repo.prefs.setKeepAll(!keepAll); if (!keepAll) repo.syncSoon() }.padding(horizontal = 20.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
                 Column(Modifier.weight(1f)) {
                     Text("Keep every note on this phone", style = MaterialTheme.typography.bodyLarge, color = p.ink)
-                    Text("So any note opens and can be edited without a connection. Off: only notes you've opened are kept.", style = MaterialTheme.typography.bodySmall, color = p.pencil)
+                    Text("With their pictures and files, so any note opens and can be edited without a connection. Off: only what you've opened is kept.", style = MaterialTheme.typography.bodySmall, color = p.pencil)
                 }
                 Switch(checked = keepAll, onCheckedChange = { repo.prefs.setKeepAll(it); if (it) repo.syncSoon() }, colors = SwitchDefaults.colors(checkedTrackColor = p.ink, checkedThumbColor = p.paper))
             }
             Column(Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                notesKept?.let { (have, total) ->
+                    Text(if (have == total) "Notes: all $total on this phone." else "Notes: $have of $total on this phone.", style = MaterialTheme.typography.bodyMedium, color = p.pencil)
+                }
+                filesLine(files, keepAll)?.let { Text(it, style = MaterialTheme.typography.bodyMedium, color = if (files.full) p.danger else p.pencil) }
                 Text(storage?.let { "${formatBytes(it)} kept on this phone." } ?: "", style = MaterialTheme.typography.bodyMedium, color = p.pencil)
                 Text(
                     when {
@@ -548,6 +560,18 @@ fun SettingsScreen(repo: Repo, nav: Nav, snackbar: SnackbarHostState) {
             }
         }
     }
+}
+
+/** Whether every picture and file is on the phone, in words. */
+private fun filesLine(f: FilesState, keepAll: Boolean): String? = when {
+    f.oldServer -> "Pictures and files: update your server to 1.5.2 or newer to keep them all here."
+    !f.known -> null
+    f.total == 0 -> "No pictures or files in your notes."
+    f.missing == 0 -> "Pictures and files: all ${f.total} on this phone."
+    f.running -> "Pictures and files: ${f.have} of ${f.total} on this phone, getting the rest…"
+    f.full -> "Pictures and files: ${f.have} of ${f.total} on this phone. There isn't room for the rest."
+    keepAll -> "Pictures and files: ${f.have} of ${f.total} on this phone. The rest come when your server can be reached."
+    else -> "Pictures and files: ${f.have} of ${f.total} on this phone."
 }
 
 @Composable

@@ -112,7 +112,7 @@ fun NotesScreen(repo: Repo, nav: Nav, view: String, snackbar: SnackbarHostState)
     val paperArgb = p.paper.toArgb()
     LaunchedEffect(Unit) {
         delay(800)
-        EditorPool.prepareWhenIdle(context, repo.api, paperArgb)
+        EditorPool.prepareWhenIdle(context, repo, paperArgb)
     }
     val folders by repo.folders.collectAsState()
     val notes by repo.notes.collectAsState()

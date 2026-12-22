@@ -30,11 +30,14 @@ public final class Store: @unchecked Sendable {
     private var db: OpaquePointer?
     private let docsDir: URL
     public let directory: URL
+    /// Pictures and files from notes, for offline.
+    public let files: FileStore
     private let lock = NSRecursiveLock()
 
     public init(directory: URL) throws {
         self.directory = directory
         docsDir = directory.appendingPathComponent("docs", isDirectory: true)
+        files = FileStore(directory: directory.appendingPathComponent("files", isDirectory: true))
         try FileManager.default.createDirectory(at: docsDir, withIntermediateDirectories: true)
         let path = directory.appendingPathComponent("dogear.db").path
         if sqlite3_open_v2(path, &db, SQLITE_OPEN_READWRITE | SQLITE_OPEN_CREATE | SQLITE_OPEN_FULLMUTEX, nil) != SQLITE_OK {
@@ -156,6 +159,12 @@ public final class Store: @unchecked Sendable {
         Dictionary(rows("SELECT id, text FROM docs") { (text($0, 0), text($0, 1)) }, uniquingKeysWith: { $1 })
     }
 
+    /// Whether a note's text is really here, not only its record. Reads the folder once for many notes.
+    public func keptStates() -> (String) -> Bool {
+        let names = Set((try? FileManager.default.contentsOfDirectory(atPath: docsDir.path)) ?? [])
+        return { [self] id in names.contains("\(safe(id)).y") }
+    }
+
     public func state(_ id: String) -> Data? {
         try? Data(contentsOf: stateFile(id))
     }
@@ -272,6 +281,7 @@ public final class Store: @unchecked Sendable {
 
     /// Signing out (or another account): nothing of the old one stays.
     public func wipe() {
+        files.wipe()
         lock.lock()
         defer { lock.unlock() }
         transaction {
@@ -282,7 +292,7 @@ public final class Store: @unchecked Sendable {
         }
     }
 
-    /// Bytes on disk: the database and the notes' saved states.
+    /// Bytes on disk: the database, the notes' saved states, and their pictures and files.
     public func sizeOnDisk() -> Int64 {
         let fm = FileManager.default
         var total: Int64 = 0
@@ -292,6 +302,6 @@ public final class Store: @unchecked Sendable {
         for f in (try? fm.contentsOfDirectory(atPath: docsDir.path)) ?? [] {
             total += ((try? fm.attributesOfItem(atPath: docsDir.appendingPathComponent(f).path))?[.size] as? NSNumber)?.int64Value ?? 0
         }
-        return total
+        return total + files.bytes()
     }
 }

@@ -35,6 +35,11 @@ export function resolveIn(root: string, rel: string): string {
   return abs;
 }
 
+/** Changes when a file does. The apps compare it with the copy they keep. */
+export function fileEtag(st: { size: number; mtimeMs: number }): string {
+  return `"${st.size.toString(36)}-${Math.floor(st.mtimeMs).toString(36)}"`;
+}
+
 let umask = 0o002;
 export function setUmask(m: number): void {
   umask = m;

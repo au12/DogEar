@@ -62,14 +62,34 @@ struct OfflineSection: View {
     @Environment(Repo.self) private var repo
     @Environment(Prefs.self) private var prefs
     @State private var size: Int64?
+    @State private var kept: (have: Int, total: Int)?
+
+    private var notesLine: String {
+        guard let kept else { return "…" }
+        return kept.have == kept.total ? "All \(kept.total)" : "\(kept.have) of \(kept.total)"
+    }
+
+    private func filesLine(_ f: FilesState) -> String {
+        if f.total == 0 { return "None in your notes" }
+        if f.missing == 0 { return "All \(f.total)" }
+        let some = "\(f.have) of \(f.total)"
+        return f.running ? some + ", getting the rest…" : some
+    }
 
     var body: some View {
         @Bindable var prefs = prefs
         let s = repo.sync
+        let f = repo.filesState
         Section {
             Toggle("Keep every note on this \(AppInfo.platformName)", isOn: $prefs.keepAll)
                 .onChange(of: prefs.keepAll) { _, on in if on { repo.syncSoon() } }
-            LabeledContent("Kept here", value: size.map { Fmt.bytes($0) } ?? "…")
+            LabeledContent("Notes here", value: notesLine)
+            if f.known {
+                LabeledContent("Pictures and files here", value: filesLine(f))
+            }
+            if f.full { Text("There isn't room on this \(AppInfo.platformName) for the rest of the pictures and files.").font(.footnote).foregroundStyle(Color.danger) }
+            if f.oldServer { Text("Update your server to 1.5.2 or newer to keep every picture and file here.").font(.footnote).foregroundStyle(Color.pencil) }
+            LabeledContent("Space used", value: size.map { Fmt.bytes($0) } ?? "…")
             LabeledContent("Waiting to be sent", value: s.pending == 0 ? "Nothing" : Fmt.plural(s.pending, "change"))
             LabeledContent("Last synced", value: s.reachable ? Fmt.rel(s.lastSynced).ifEmpty("Not yet") : "Offline")
             Button("Sync now") {
@@ -81,9 +101,12 @@ struct OfflineSection: View {
         } header: {
             Text("Offline")
         } footer: {
-            Text("With this on, you can open and edit any note without a connection. Off: only notes you've opened are kept.")
+            Text("With this on, you can open and edit any note without a connection, with its pictures and files. Off: only what you've opened is kept.")
         }
-        .task(id: s.lastSynced) { size = repo.store.sizeOnDisk() }
+        .task(id: "\(s.lastSynced?.timeIntervalSince1970 ?? 0) \(s.syncing) \(f.have / 25) \(f.running)") {
+            size = repo.store.sizeOnDisk()
+            kept = repo.notesKept()
+        }
     }
 }
 

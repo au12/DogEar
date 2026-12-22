@@ -60,20 +60,20 @@ enum EditorPool {
     private static var observing = false
 
     /// A page for a note: the one started ahead if there is one, else a new one.
-    static func take(api: API) -> EditorController {
-        let page = spare ?? EditorController(api: api)
+    static func take(repo: Repo) -> EditorController {
+        let page = spare ?? EditorController(repo: repo)
         spare = nil
         Task {
             try? await Task.sleep(nanoseconds: 2_000_000_000)
-            warm(api: api)
+            warm(repo: repo)
         }
         return page
     }
 
     /// Starts the next page, if there isn't one waiting.
-    static func warm(api: API) {
+    static func warm(repo: Repo) {
         guard spare == nil else { return }
-        spare = EditorController(api: api)
+        spare = EditorController(repo: repo)
         #if os(iOS)
         if !observing {
             observing = true
@@ -112,10 +112,10 @@ final class EditorController: NSObject {
     private let schemeHandler: EditorSchemeHandler
     var onEvent: ((EditorEvent) -> Void)?
 
-    init(api: API) {
-        self.api = api
+    init(repo: Repo) {
+        api = repo.api
         let config = WKWebViewConfiguration()
-        let handler = EditorSchemeHandler(api: api)
+        let handler = EditorSchemeHandler(repo: repo)
         schemeHandler = handler
         config.setURLSchemeHandler(handler, forURLScheme: EditorController.scheme)
         config.websiteDataStore = .nonPersistent()
@@ -370,19 +370,16 @@ extension WKWebView {
 }
 #endif
 
-/// Serves the editor page from the app and pictures from the server (with the session), keeping
-/// pictures on the device for offline.
+/// Serves the editor page from the app, and pictures from the device (or the server, with the
+/// session, when they aren't here yet).
 final class EditorSchemeHandler: NSObject, WKURLSchemeHandler {
-    private let api: API
+    private let repo: Repo
     private let bundleDir: URL?
-    private let cacheDir: URL
     private var live = Set<ObjectIdentifier>()
 
-    init(api: API) {
-        self.api = api
+    init(repo: Repo) {
+        self.repo = repo
         bundleDir = Bundle.main.url(forResource: "editor", withExtension: nil)
-        cacheDir = FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask)[0].appendingPathComponent("files", isDirectory: true)
-        try? FileManager.default.createDirectory(at: cacheDir, withIntermediateDirectories: true)
     }
 
     func stopAll() { live.removeAll() }
@@ -392,7 +389,7 @@ final class EditorSchemeHandler: NSObject, WKURLSchemeHandler {
         live.insert(ObjectIdentifier(task))
         let path = url.path.isEmpty ? "/index.html" : url.path
         if path.hasPrefix("/files/") {
-            serveFile(task, String(path.dropFirst("/files/".count)), raw: url)
+            serveFile(task, raw: url)
             return
         }
         guard let dir = bundleDir, !path.split(separator: "/").contains("..") else {
@@ -421,57 +418,27 @@ final class EditorSchemeHandler: NSObject, WKURLSchemeHandler {
         task.didFinish()
     }
 
-    private func serveFile(_ task: WKURLSchemeTask, _ rest: String, raw: URL) {
+    /// The copy on the device at once (the file sync keeps it fresh), or fetched and kept.
+    private func serveFile(_ task: WKURLSchemeTask, raw: URL) {
         // /files/<space>/<path, URL-encoded>
         let encodedRest = raw.absoluteString.components(separatedBy: "/files/").dropFirst().joined(separator: "/files/")
         let parts = encodedRest.split(separator: "/", maxSplits: 1).map(String.init)
-        guard parts.count == 2, let space = Int64(parts[0]), !parts[1].split(separator: "/").contains("..") else {
+        guard parts.count == 2, let space = Int64(parts[0]) else {
             respond(task, status: 404, type: "text/plain", data: Data())
             return
         }
-        let encodedPath = parts[1].components(separatedBy: "?")[0]
-        let key = EditorSchemeHandler.cacheKey("\(space)/\(encodedPath)")
-        let body = cacheDir.appendingPathComponent(key)
-        let meta = cacheDir.appendingPathComponent(key + ".meta")
-        let cached = (try? String(contentsOf: meta, encoding: .utf8))?.components(separatedBy: "\n")
-        let hasBody = FileManager.default.fileExists(atPath: body.path)
-        let etag = hasBody ? cached?.dropFirst().first.flatMap { $0.isEmpty ? nil : $0 } : nil
+        let path = parts[1].components(separatedBy: "?")[0].split(separator: "/").map { String($0).removingPercentEncoding ?? String($0) }.joined(separator: "/")
+        guard !path.split(separator: "/").contains("..") else {
+            respond(task, status: 404, type: "text/plain", data: Data())
+            return
+        }
         Task { @MainActor in
-            do {
-                let (data, res) = try await api.file(spaceId: space, encodedPath: encodedPath, etag: etag)
-                if res.statusCode == 304, hasBody, let d = try? Data(contentsOf: body) {
-                    respond(task, status: 200, type: cached?.first ?? EditorSchemeHandler.mime(body.pathExtension), data: d)
-                } else if (200..<300).contains(res.statusCode) {
-                    let type = (res.value(forHTTPHeaderField: "Content-Type") ?? "").components(separatedBy: ";")[0]
-                    let t = type.isEmpty ? EditorSchemeHandler.mime((encodedPath as NSString).pathExtension) : type
-                    try? data.write(to: body, options: .atomic)
-                    try? "\(t)\n\(res.value(forHTTPHeaderField: "ETag") ?? "")\n".write(to: meta, atomically: true, encoding: .utf8)
-                    respond(task, status: 200, type: t, data: data)
-                } else if hasBody, res.statusCode != 404, let d = try? Data(contentsOf: body) {
-                    respond(task, status: 200, type: cached?.first ?? "application/octet-stream", data: d)
-                } else {
-                    respond(task, status: 404, type: "text/plain", data: Data())
-                }
-            } catch {
-                // Offline: the copy kept from last time, if there is one.
-                if hasBody, let d = try? Data(contentsOf: body) {
-                    respond(task, status: 200, type: cached?.first ?? EditorSchemeHandler.mime(body.pathExtension), data: d)
-                } else {
-                    respond(task, status: 404, type: "text/plain", data: Data())
-                }
+            if let kept = try? await repo.openFile(space, path), let data = try? Data(contentsOf: kept.url, options: .mappedIfSafe) {
+                respond(task, status: 200, type: kept.type ?? EditorSchemeHandler.mime((path as NSString).pathExtension), data: data)
+            } else {
+                respond(task, status: 404, type: "text/plain", data: Data())
             }
         }
-    }
-
-    static func cacheKey(_ s: String) -> String {
-        // A stable file name for a server path (FNV-1a, 64-bit, twice for spread).
-        var h1: UInt64 = 0xcbf29ce484222325
-        var h2: UInt64 = 0x84222325cbf29ce4
-        for b in s.utf8 {
-            h1 = (h1 ^ UInt64(b)) &* 0x100000001b3
-            h2 = (h2 ^ UInt64(b)) &* 0x100000001b3 &+ 7
-        }
-        return String(h1, radix: 16) + String(h2, radix: 16)
     }
 
     static func mime(_ ext: String) -> String {

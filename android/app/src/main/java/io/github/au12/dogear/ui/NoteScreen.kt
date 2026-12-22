@@ -265,7 +265,7 @@ fun NoteScreen(repo: Repo, nav: Nav, id: String, focusBody: Boolean, initialText
     }
     // The paper behind the note: what shows until the page has drawn it (never white).
     val paperArgb = (if (dark) DarkPaper else LightPaper).paper.toArgb()
-    val bridge = remember { EditorPool.take(context, repo.api, paperArgb) { e -> events.value(e) }.also { bridgeRef.value = it } }
+    val bridge = remember { EditorPool.take(context, repo, paperArgb) { e -> events.value(e) }.also { bridgeRef.value = it } }
 
     // Open the note once: from the phone's copy, or fetched first if it isn't on the phone.
     LaunchedEffect(id) {
@@ -360,7 +360,7 @@ fun NoteScreen(repo: Repo, nav: Nav, id: String, focusBody: Boolean, initialText
                 delay(1500)
                 bridge.destroy()
                 repo.syncSoon(300)
-                EditorPool.prepareWhenIdle(context, repo.api, paperArgb)
+                EditorPool.prepareWhenIdle(context, repo, paperArgb)
             }
         }
     }
@@ -607,7 +607,7 @@ private fun openLink(context: Context, repo: Repo, nav: Nav, notePath: String, s
         val target = repo.notes.value.values.firstOrNull { it.spaceId == spaceId && (it.path.equals(path, true) || it.path.equals("$path.md", true)) }
         when {
             target != null -> nav.push(Screen.Note(target.id))
-            path.endsWith(".md", ignoreCase = true) -> say("That link points to a note that isn't here.")
+            path.endsWith(".md", ignoreCase = true) && !Repo.isAttachment(path) -> say("That link points to a note that isn't here.")
             else -> openAttachment(context, repo, spaceId, path, setBusy, say)
         }
         return
@@ -632,22 +632,21 @@ private fun openLink(context: Context, repo: Repo, nav: Nav, notePath: String, s
     }
 }
 
-/** A file from a note (a PDF, say): fetched with the session, then opened in the app that handles it. */
+/** A file from a note (a PDF, say): the copy on the phone, or fetched now, opened in the app that handles it. */
 private fun openAttachment(context: Context, repo: Repo, spaceId: Long, path: String, setBusy: (String?) -> Unit, say: (String) -> Unit) {
     val name = path.substringAfterLast('/')
     setBusy("Opening $name…")
     repo.scope.launch {
         val file = try {
-            val encoded = path.split('/').joinToString("/") { Uri.encode(it) }
-            repo.api.file(spaceId, encoded).use { res ->
-                if (!res.isSuccessful) throw java.io.IOException(if (res.code == 404) "missing" else "failed")
-                val dir = File(context.cacheDir, "open").apply { mkdirs() }
-                File(dir, name).also { f -> res.body.byteStream().use { input -> f.outputStream().use { input.copyTo(it) } } }
-            }
+            val kept = repo.openFile(spaceId, path)
+            // Other apps get a copy under its own name; yesterday's copies go.
+            val dir = File(context.cacheDir, "open").apply { mkdirs() }
+            dir.listFiles()?.forEach { if (System.currentTimeMillis() - it.lastModified() > 24 * 60 * 60 * 1000L) it.delete() }
+            kept.copyTo(File(dir, name), overwrite = true)
         } catch (e: Exception) {
             withContext(Dispatchers.Main) {
                 setBusy(null)
-                say(if (e.message == "missing") "That file isn't there any more." else "Opening files needs a connection to your server.")
+                say(if (e.message == "missing") "That file isn't there any more." else "That file isn't on this phone yet, and your server can't be reached.")
             }
             return@launch
         }

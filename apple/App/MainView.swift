@@ -37,7 +37,7 @@ struct MainView: View {
             if id != nil { nav.compactColumn = .detail }
         }
         // A page for the first note, started while the list is still being looked at.
-        .task { EditorPool.warm(api: repo.api) }
+        .task { EditorPool.warm(repo: repo) }
         .onChange(of: nav.trashItem) { _, id in
             if id != nil { nav.compactColumn = .detail }
         }

@@ -244,11 +244,16 @@ class Api(context: Context, private val cookieStore: CookieStore) {
         }
     }
 
-    /** A file from a note (pictures), with the server's caching headers. `encodedPath` is URL-encoded. */
-    fun file(spaceId: Long, encodedPath: String, etag: String? = null): Response {
-        val u = url("/api/files/$spaceId/").newBuilder().addEncodedPathSegments(encodedPath).build()
-        val req = Request.Builder().url(u).header("X-Requested-With", "dogear").header("User-Agent", userAgent)
-        if (etag != null) req.header("If-None-Match", etag)
+    /** Every picture and file in the notes on this account. 404 from a server older than 1.5.2. */
+    suspend fun offlineFiles(): List<OfflineFile> = get<OfflineFiles>("/api/offline-files").files
+
+    /**
+     * A file from a note, by its path in the space (not URL-encoded). FileStore keeps it, so it
+     * stays out of the HTTP cache.
+     */
+    fun file(spaceId: Long, path: String): Response {
+        val u = url("/api/files/$spaceId/").newBuilder().addEncodedPathSegments(path.split('/').joinToString("/") { android.net.Uri.encode(it) }).build()
+        val req = Request.Builder().url(u).header("X-Requested-With", "dogear").header("User-Agent", userAgent).header("Cache-Control", "no-store")
         return http.newCall(req.build()).execute()
     }
 

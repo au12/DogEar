@@ -56,6 +56,43 @@ final class ServerTests: XCTestCase {
         XCTAssertTrue(repo.notes.isEmpty)
     }
 
+    /// Every note, picture and file is on the device after a sync, opened before or not.
+    func testEverythingIsHereWithTheServerGone() async throws {
+        let repo = try await signedIn()
+        let work = try XCTUnwrap(repo.folders.values.first { $0.name == "Work" })
+        let id = try repo.createNote(in: work.id, title: "Files for offline \(Names.newId())")
+        await repo.processOutbox()
+        var text = ""
+        var sent: [String: Data] = [:]
+        for (name, size) in [("Q1 & Q2 (final) 100%.pdf", 2_500_000), ("photo.jpg", 90_000), ("readme.md", 10)] {
+            let data = Data((0..<size).map { UInt8(truncatingIfNeeded: $0 &* 31) })
+            let a = try await repo.upload(noteId: id, name: name, mime: "application/octet-stream", data: data)
+            sent[a.path] = data
+            text += "[file](\(a.url))\n\n"
+        }
+        // The text that links them, written on another device.
+        let other: Note = try await repo.api.post("/api/notes", ["folderId": .string(work.id), "title": .string("Links to them \(id)"), "text": .string(text)])
+        await repo.syncOnce()
+        await repo.fileSync(wait: true)
+        for _ in 0..<600 where !(repo.filesState.known && repo.filesState.missing == 0 && !repo.filesState.running && sent.keys.allSatisfy { repo.store.files.get(other.spaceId, $0) != nil }) {
+            try await Task.sleep(nanoseconds: 100_000_000)
+        }
+        XCTAssertGreaterThanOrEqual(repo.filesState.total, sent.count)
+        XCTAssertEqual(repo.filesState.missing, 0)
+        XCTAssertEqual(repo.notesKept().have, repo.notesKept().total)
+
+        repo.api.server = URL(string: "http://127.0.0.1:9/")
+        for (path, data) in sent {
+            let kept = try await repo.openFile(other.spaceId, path)
+            XCTAssertEqual(try Data(contentsOf: kept.url), data, path)
+        }
+        XCTAssertTrue(repo.currentText(other.id).contains("_attachments/"))
+        for n in repo.notes.values { XCTAssertTrue(repo.docForEditor(n.id).hasCopy, n.title) }
+        repo.api.server = URL(string: server)
+        await repo.signOut()
+        XCTAssertEqual(repo.store.files.bytes(), 0)
+    }
+
     func testNotesAndNotebooksMadeHereReachTheServer() async throws {
         let repo = try await signedIn()
         let work = try XCTUnwrap(repo.folders.values.first { $0.name == "Work" })

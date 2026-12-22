@@ -76,8 +76,9 @@ public enum Names {
 
     /// A path relative to a note's file ("../Recipes/Pancakes.md" from "Notes/Today.md"), or nil if it leaves the notes.
     public static func resolve(_ href: String, from notePath: String) -> String? {
-        let rel = (href.removingPercentEncoding ?? href).split(separator: "#", maxSplits: 1, omittingEmptySubsequences: false).first.map(String.init) ?? ""
-        let clean = rel.split(separator: "?", maxSplits: 1, omittingEmptySubsequences: false).first.map(String.init) ?? ""
+        // The "#part" goes before decoding: a "#" in the file's own name is written %23.
+        let rel = href.prefix { $0 != "#" && $0 != "?" }
+        let clean = String(rel).removingPercentEncoding ?? String(rel)
         var parts: [String] = []
         if !clean.hasPrefix("/") {
             let dir = notePath.split(separator: "/").dropLast().map(String.init)
@@ -93,6 +94,19 @@ public enum Names {
             }
         }
         return parts.isEmpty ? nil : parts.joined(separator: "/")
+    }
+}
+
+extension Names {
+    /// A path in someone's notes, for a URL.
+    public static func encodePath(_ path: String) -> String {
+        let allowed = CharacterSet(charactersIn: "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_.~")
+        return path.split(separator: "/").map { String($0).addingPercentEncoding(withAllowedCharacters: allowed) ?? String($0) }.joined(separator: "/")
+    }
+
+    /// A file added to a note, even one ending in .md (which elsewhere is a note).
+    public static func isAttachment(_ path: String) -> Bool {
+        path.split(separator: "/").dropLast().contains { ["_attachments", "_resources"].contains($0.lowercased()) }
     }
 }
 

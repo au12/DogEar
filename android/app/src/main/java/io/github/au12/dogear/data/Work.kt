@@ -23,6 +23,7 @@ class SyncWorker(context: Context, params: WorkerParameters) : CoroutineWorker(c
         val repo = (applicationContext as DogEarApp).repo
         if (repo.stage.value != Stage.READY) return Result.success()
         repo.syncOnce()
+        repo.fileSync(wait = true)
         return if (repo.sync.value.reachable && repo.sync.value.pending == 0) Result.success() else if (repo.sync.value.reachable) Result.success() else Result.retry()
     }
 }
@@ -43,7 +44,14 @@ fun enqueueSync(context: Context) {
     WorkManager.getInstance(context).enqueueUniqueWork("dogear-sync-now", ExistingWorkPolicy.REPLACE, req)
 }
 
+/** Finishes bringing pictures and files onto the phone after the app leaves the screen. */
+fun enqueueFiles(context: Context) {
+    val req = OneTimeWorkRequestBuilder<SyncWorker>().setConstraints(online).build()
+    WorkManager.getInstance(context).enqueueUniqueWork("dogear-files", ExistingWorkPolicy.KEEP, req)
+}
+
 fun cancelWork(context: Context) {
     WorkManager.getInstance(context).cancelUniqueWork("dogear-sync")
     WorkManager.getInstance(context).cancelUniqueWork("dogear-sync-now")
+    WorkManager.getInstance(context).cancelUniqueWork("dogear-files")
 }

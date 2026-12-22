@@ -5,7 +5,7 @@ import type { FastifyInstance } from 'fastify';
 import type { AppDeps } from './app.js';
 import { requireUser } from './app.js';
 import { audit } from './auth.js';
-import { mimeFor, isInlineSafe, resolveIn } from './fsutil.js';
+import { fileEtag, mimeFor, isInlineSafe, resolveIn } from './fsutil.js';
 import { HttpError, ID_RE, clampStr } from './util.js';
 
 function ftsQuery(raw: string): string | null {
@@ -224,6 +224,13 @@ export async function registerNoteRoutes(app: FastifyInstance, deps: AppDeps): P
     return { ...saved, mime: mimeFor(saved.name) };
   });
 
+  // Every picture and file in the notes you can see: what the apps keep for offline.
+  app.get('/api/offline-files', async (req, reply) => {
+    const { user } = requireUser(req);
+    reply.header('Cache-Control', 'no-store');
+    return { files: await store.filesFor(user.id) };
+  });
+
   app.get<{ Params: { spaceId: string; '*': string } }>('/api/files/:spaceId/*', async (req, reply) => {
     const { user } = requireUser(req);
     const spaceId = Number(req.params.spaceId);
@@ -242,7 +249,7 @@ export async function registerNoteRoutes(app: FastifyInstance, deps: AppDeps): P
       throw new HttpError(404, 'File not found');
     }
     if (!st.isFile()) throw new HttpError(404, 'File not found');
-    const etag = `"${st.size.toString(36)}-${Math.floor(st.mtimeMs).toString(36)}"`;
+    const etag = fileEtag(st);
     const mime = mimeFor(abs);
     reply
       .header('ETag', etag)

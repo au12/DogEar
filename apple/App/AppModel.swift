@@ -56,7 +56,10 @@ final class AppModel {
         repo.onNoteOnServer = { id in NoteSession.noteOnServer(id, repo: r) }
         #if os(iOS)
         repo.scheduleBackgroundSync = { BackgroundSync.schedule() }
+        repo.scheduleBackgroundFiles = { BackgroundSync.scheduleFiles() }
         #endif
+        // Up to 1.5.1 pictures were kept in Caches, which the system empties when it likes.
+        FileStore.removeOldCache(fm.urls(for: .cachesDirectory, in: .userDomainMask)[0].appendingPathComponent("files", isDirectory: true))
         monitor.pathUpdateHandler = { [weak self] path in
             Task { @MainActor in
                 guard let self else { return }
@@ -139,6 +142,8 @@ enum SandboxMove {
 /// Syncing while the app isn't open (the system decides when).
 enum BackgroundSync {
     static let id = "com.au12.dogear.sync"
+    /// Finishing the pictures and files: a longer run, usually while charging.
+    static let filesId = "com.au12.dogear.files"
 
     static func register() {
         BGTaskScheduler.shared.register(forTaskWithIdentifier: id, using: nil) { task in
@@ -146,10 +151,27 @@ enum BackgroundSync {
             schedule()
             let work = Task { @MainActor in
                 await AppModel.shared.repo.syncOnce()
+                await AppModel.shared.repo.fileSync(wait: true)
                 task.setTaskCompleted(success: true)
             }
             task.expirationHandler = { work.cancel() }
         }
+        BGTaskScheduler.shared.register(forTaskWithIdentifier: filesId, using: nil) { task in
+            let work = Task { @MainActor in
+                let repo = AppModel.shared.repo
+                await repo.syncOnce()
+                await repo.fileSync(wait: true)
+                if repo.prefs.keepAll && repo.filesState.missing > 0 && !repo.filesState.full { scheduleFiles() }
+                task.setTaskCompleted(success: !Task.isCancelled)
+            }
+            task.expirationHandler = { work.cancel() }
+        }
+    }
+
+    static func scheduleFiles() {
+        let r = BGProcessingTaskRequest(identifier: filesId)
+        r.requiresNetworkConnectivity = true
+        try? BGTaskScheduler.shared.submit(r)
     }
 
     static func schedule() {

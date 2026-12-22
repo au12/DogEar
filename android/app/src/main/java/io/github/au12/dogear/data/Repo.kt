@@ -43,6 +43,22 @@ data class SyncState(
     val lastSyncedMs: Long = 0,
 )
 
+/** The pictures and files in notes: how many there are, and how many of them are on the phone. */
+@Serializable
+data class FilesState(
+    val total: Int = 0,
+    val have: Int = 0,
+    /** The server was asked at least once (0 of 0 is an answer then). */
+    val known: Boolean = false,
+    @kotlinx.serialization.Transient val running: Boolean = false,
+    /** The phone hasn't the room for the rest. */
+    val full: Boolean = false,
+    /** The server is older than 1.5.2 and can't say which files there are. */
+    val oldServer: Boolean = false,
+) {
+    val missing get() = total - have
+}
+
 /** A change made on the phone, sent in order when the server can be reached. */
 @Serializable
 data class Op(
@@ -64,6 +80,10 @@ data class Op(
  */
 class Repo(private val context: Context, val prefs: Prefs, val db: Db, val api: Api) {
     val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+
+    /** Pictures and files from notes, for offline. */
+    val files = FileStore(java.io.File(context.noBackupFilesDir, "files"))
+    val filesState = MutableStateFlow(FilesState())
 
     val stage = MutableStateFlow(Stage.LOADING)
     val me = MutableStateFlow<User?>(null)
@@ -93,12 +113,18 @@ class Repo(private val context: Context, val prefs: Prefs, val db: Db, val api: 
     private val pullLock = Mutex()
     private val outboxLock = Mutex()
     private val docLock = Mutex()
+    private val filesLock = Mutex()
+    @Volatile private var filesCheckedMs = 0L
+    @Volatile private var filesAgain = false
+    private var filesLaterJob: Job? = null
     private var events: EventSource? = null
     private var eventsJob: Job? = null
     @Volatile private var foreground = false
 
     init {
         api.onSignedOut = { scope.launch { sessionEnded() } }
+        // Up to 1.5.1 pictures were kept in the cache, which Android empties when it likes.
+        scope.launch { files.adopt(java.io.File(context.cacheDir, "files")) }
     }
 
     // ---------------------------------------------------------------- start, sign in, sign out
@@ -124,6 +150,7 @@ class Repo(private val context: Context, val prefs: Prefs, val db: Db, val api: 
         sharesOut.value = db.meta("sharesOut")?.let { runCatching { json.decodeFromString(ListSerializer(ShareOut.serializer()), it) }.getOrNull() } ?: emptyList()
         sharesIn.value = db.meta("sharesIn")?.let { runCatching { json.decodeFromString(ListSerializer(ShareIn.serializer()), it) }.getOrNull() } ?: emptyList()
         trashDays = db.meta("trashDays")?.toIntOrNull() ?: 30
+        db.meta("files")?.let { runCatching { json.decodeFromString(FilesState.serializer(), it) }.getOrNull() }?.let { filesState.value = it }
         if (me.value != null && folders.value.isNotEmpty()) stage.value = Stage.READY
         refreshPending()
     }
@@ -306,6 +333,12 @@ class Repo(private val context: Context, val prefs: Prefs, val db: Db, val api: 
 
     private fun wipeLocal() {
         db.wipe()
+        filesLaterJob?.cancel()
+        files.wipe()
+        java.io.File(context.cacheDir, "open").deleteRecursively()
+        runCatching { api.http.cache?.evictAll() }
+        filesState.value = FilesState()
+        filesCheckedMs = 0
         cursor = 0
         epoch = 0
         folders.value = emptyMap()
@@ -331,7 +364,11 @@ class Repo(private val context: Context, val prefs: Prefs, val db: Db, val api: 
         if (on) {
             startEvents()
             scope.launch { syncOnce() }
-        } else stopEvents()
+        } else {
+            stopEvents()
+            // Android stops an app soon after it leaves the screen; a job finishes the downloads.
+            if (prefs.keepAll.value && (filesLock.isLocked || filesLaterJob?.isActive == true || filesState.value.missing > 0)) enqueueFiles(context)
+        }
     }
 
     private var soonJob: Job? = null
@@ -347,7 +384,9 @@ class Repo(private val context: Context, val prefs: Prefs, val db: Db, val api: 
         if (stage.value != Stage.READY || me.value == null) return
         processOutbox()
         pull()
+        if (!sync.value.reachable) return
         docSync()
+        scope.launch { fileSync() }
     }
 
     suspend fun pull() = pullLock.withLock {
@@ -399,39 +438,214 @@ class Repo(private val context: Context, val prefs: Prefs, val db: Db, val api: 
     suspend fun docSync() = docLock.withLock {
         if (me.value == null) return@withLock
         val metas = db.allDocMeta()
+        val kept = db.keptStates()
         val keepAll = prefs.keepAll.value
-        val ids = notes.value.values.filter { n ->
+        val todo = notes.value.values.filter { n ->
             if (n.local || n.id == openNoteId) return@filter false
-            val d = metas[n.id]
-            (d != null && (d.dirty || d.rev < n.rev)) || (d == null && keepAll)
-        }.sortedByDescending { it.updatedMs }.map { it.id }
-        for (chunk in ids.chunked(20)) {
-            val versions = HashMap<String, Long>()
-            val items = chunk.map { id ->
-                val d = metas[id]
-                val note = notes.value[id]
-                val send = d != null && d.dirty && note?.writable == true
-                if (d != null) versions[id] = d.version
-                YItemIn(id, update = if (send) b64(db.state(id) ?: EMPTY_STATE) else null, full = true)
-            }
-            val res = try {
-                api.ysync(items)
+            val d = metas[n.id] ?: return@filter keepAll
+            d.dirty || d.rev < n.rev || !kept(n.id)
+        }.sortedByDescending { it.updatedMs }
+        for (chunk in batches(todo)) {
+            try {
+                exchange(chunk, metas)
             } catch (e: ApiException) {
-                if (e.offline) sync.update { it.copy(reachable = false) }
-                break
-            }
-            for (item in res.items) {
-                if (item.error != null) {
-                    if ((item.error == "gone" || item.error == "forbidden") && db.docMeta(item.id)?.dirty != true) db.removeDoc(item.id)
-                    continue
+                if (e.status == 401) break
+                // One note the server (or a proxy) can't manage mustn't hold up the rest: go one
+                // by one. If the server is what's gone, the first of them says so.
+                var gone = false
+                for (id in if (chunk.size > 1) chunk else emptyList()) {
+                    try {
+                        exchange(listOf(id), metas)
+                    } catch (x: ApiException) {
+                        Log.w(TAG, "note $id didn't sync: ${x.status} ${x.message}")
+                        if (x.offline || x.status == 401) {
+                            gone = x.offline
+                            break
+                        }
+                    }
                 }
-                val update = item.update ?: continue
-                if (item.id == openNoteId) continue
-                db.saveFromServer(item.id, unb64(update), item.text, item.rev ?: 0, versions[item.id])
+                if (gone || (chunk.size == 1 && e.offline)) {
+                    sync.update { it.copy(reachable = false) }
+                    break
+                }
             }
         }
         refreshTexts()
         refreshPending()
+    }
+
+    /** One round of note text with the server: what changed here goes up, what it has comes back. */
+    private suspend fun exchange(ids: List<String>, metas: Map<String, DocMeta>) {
+        val versions = HashMap<String, Long>()
+        val items = ids.map { id ->
+            val d = metas[id]
+            val send = d != null && d.dirty && notes.value[id]?.writable == true
+            if (d != null) versions[id] = d.version
+            YItemIn(id, update = if (send) b64(db.state(id) ?: EMPTY_STATE) else null, full = true)
+        }
+        for (item in api.ysync(items).items) {
+            if (item.error != null) {
+                if ((item.error == "gone" || item.error == "forbidden") && db.docMeta(item.id)?.dirty != true) db.removeDoc(item.id)
+                continue
+            }
+            val update = item.update ?: continue
+            if (item.id == openNoteId) continue
+            db.saveFromServer(item.id, unb64(update), item.text, item.rev ?: 0, versions[item.id])
+        }
+    }
+
+    // ---------------------------------------------------------------- pictures and files
+
+    /** How many notes there are, and how many have their text on the phone. */
+    fun notesKept(): Pair<Int, Int> {
+        val metas = db.allDocMeta()
+        val kept = db.keptStates()
+        val all = notes.value.values
+        return all.count { it.local || (metas.containsKey(it.id) && kept(it.id)) } to all.size
+    }
+
+    /**
+     * Brings every picture and file in the notes onto the phone, replaces the ones that changed
+     * and forgets the ones no note uses. With "Keep every note" off, only looks after the ones
+     * opened before. What's fetched stays fetched: a run that's cut short goes on where it was.
+     *
+     * [wait]: for a background job, which has to last as long as the work does.
+     */
+    suspend fun fileSync(wait: Boolean = false) {
+        if (me.value == null || stage.value != Stage.READY) return
+        if (filesLock.isLocked && !wait) {
+            filesAgain = true
+            return
+        }
+        var retryMs = 0L
+        filesLock.withLock {
+            // Every save anywhere starts a sync; asking for the whole list each time is too much.
+            val since = System.currentTimeMillis() - filesCheckedMs
+            if (since in 0 until FILES_EVERY_MS) {
+                retryMs = FILES_EVERY_MS - since
+                return@withLock
+            }
+            filesAgain = false
+            val done = try {
+                fetchFiles()
+            } finally {
+                filesState.update { it.copy(running = false) }
+            }
+            if (done) filesCheckedMs = System.currentTimeMillis()
+            retryMs = when {
+                filesAgain -> FILES_EVERY_MS
+                (!done || filesState.value.missing > 0) && !filesState.value.full && prefs.keepAll.value -> FILES_RETRY_MS
+                else -> 0
+            }
+        }
+        if (retryMs > 0 && !wait) {
+            filesLaterJob?.cancel()
+            filesLaterJob = scope.launch {
+                delay(retryMs)
+                // Its own job from here: another sync asking for a later one mustn't stop this one.
+                scope.launch { fileSync() }
+            }
+        }
+    }
+
+    /** False: the server couldn't be reached (or stopped answering), so there's more to do. */
+    private suspend fun fetchFiles(): Boolean {
+        val ticket = files.ticket()
+        val list = try {
+            api.offlineFiles()
+        } catch (e: ApiException) {
+            if (e.status == 404) saveFilesState(FilesState(oldServer = true), ticket)
+            else Log.w(TAG, "files: ${e.status} ${e.message}")
+            return e.status == 404
+        }
+        files.prune(list)
+        val keepAll = prefs.keepAll.value
+        val stale = list.filterNot { files.isCurrent(it) }
+        // Small ones first: most notes are whole sooner.
+        val queue = java.util.concurrent.ConcurrentLinkedQueue(
+            stale.filter { keepAll || files.get(it.spaceId, it.path) != null }.sortedBy { it.size },
+        )
+        saveFilesState(FilesState(list.size, list.size - stale.size, known = true, running = queue.isNotEmpty()), ticket)
+        if (queue.isEmpty()) return true
+        val full = java.util.concurrent.atomic.AtomicBoolean(false)
+        val lost = java.util.concurrent.atomic.AtomicBoolean(false)
+        val pace = Mutex()
+        kotlinx.coroutines.coroutineScope {
+            repeat(3) {
+                launch {
+                    while (!lost.get()) {
+                        val f = queue.poll() ?: break
+                        if (keepAll && !prefs.keepAll.value) break // switched off meanwhile
+                        if (files.freeSpace() < f.size + SPARE_BYTES) {
+                            full.set(true)
+                            break
+                        }
+                        // Stays well under the server's limit on requests, so nothing else waits for this.
+                        pace.withLock { delay(60) }
+                        when (fetchFile(f, ticket)) {
+                            Fetched.YES -> filesState.update { it.copy(have = it.have + 1) }
+                            Fetched.NO -> Unit
+                            Fetched.UNREACHABLE -> lost.set(true)
+                        }
+                    }
+                }
+            }
+        }
+        // Counted from what's really here, not from what was attempted.
+        saveFilesState(FilesState(list.size, list.count { files.isCurrent(it) }, known = true, full = full.get()), ticket)
+        return !lost.get()
+    }
+
+    private enum class Fetched { YES, NO, UNREACHABLE }
+
+    private suspend fun fetchFile(f: OfflineFile, ticket: Int): Fetched {
+        var tries = 0
+        while (true) {
+            try {
+                val busy = api.file(f.spaceId, f.path).use { res ->
+                    when {
+                        res.isSuccessful -> {
+                            files.save(f.spaceId, f.path, res.header("Content-Type")?.substringBefore(';'), f.etag, f.size, ticket, res.body.byteStream())
+                            return Fetched.YES
+                        }
+                        res.code == 401 -> return Fetched.UNREACHABLE
+                        res.code == 429 || res.code >= 500 -> res.header("Retry-After")?.toLongOrNull()?.coerceIn(1, 60) ?: 5
+                        else -> return Fetched.NO
+                    }
+                }
+                if (++tries >= 4) return Fetched.NO
+                delay(busy * 1000)
+            } catch (e: java.io.IOException) {
+                if (ticket != files.ticket()) return Fetched.UNREACHABLE
+                Log.w(TAG, "file ${f.path}: ${e.message}")
+                if (++tries >= 3) return Fetched.UNREACHABLE.takeIf { !canReach() } ?: Fetched.NO
+                delay(2_000L * tries)
+            }
+        }
+    }
+
+    /** Tells a file that won't come from a server that's gone. */
+    private suspend fun canReach(): Boolean = try {
+        api.authState()
+        true
+    } catch (e: ApiException) {
+        !e.offline
+    }
+
+    private fun saveFilesState(s: FilesState, ticket: Int) {
+        if (ticket != files.ticket()) return // signed out meanwhile
+        filesState.value = s
+        db.setMeta("files", json.encodeToString(FilesState.serializer(), s))
+    }
+
+    /** A file from a note: the copy here, or fetched (and kept) now. Throws "missing" when it's gone. */
+    fun openFile(spaceId: Long, path: String): java.io.File {
+        files.get(spaceId, path)?.let { return it.file }
+        val ticket = files.ticket()
+        return api.file(spaceId, path).use { res ->
+            if (!res.isSuccessful) throw java.io.IOException(if (res.code == 404) "missing" else "failed")
+            files.save(spaceId, path, res.header("Content-Type")?.substringBefore(';'), res.header("ETag"), -1, ticket, res.body.byteStream())
+        }
     }
 
     // ---------------------------------------------------------------- the outbox
@@ -584,7 +798,7 @@ class Repo(private val context: Context, val prefs: Prefs, val db: Db, val api: 
                 when (type) {
                     "hello" -> {
                         sync.update { it.copy(reachable = true) }
-                        scope.launch { processOutbox(); pull(); docSync() }
+                        scope.launch { syncOnce() }
                     }
                     "changed" -> syncSoon(150)
                     "signed-out" -> scope.launch { sessionEnded() }
@@ -1036,15 +1250,41 @@ class Repo(private val context: Context, val prefs: Prefs, val db: Db, val api: 
 
     // ---------------------------------------------------------------- what's on the phone
 
-    /** Bytes kept on the phone: the database and the cached pictures and files. */
+    /** Bytes kept on the phone: the notes, and their pictures and files. */
     fun storageUsed(): Long {
-        fun size(f: java.io.File): Long = if (f.isDirectory) (f.listFiles() ?: emptyArray()).sumOf { size(it) } else f.length()
         val dbFiles = listOf("dogear.db", "dogear.db-wal", "dogear.db-shm").map { context.getDatabasePath(it) }
-        return dbFiles.sumOf { if (it.exists()) it.length() else 0L } + size(java.io.File(context.cacheDir, "files"))
+        return dbFiles.sumOf { if (it.exists()) it.length() else 0L } + db.docsBytes() + files.bytes()
     }
 
     companion object {
         private const val TAG = "DogEar"
+        private const val FILES_EVERY_MS = 10_000L
+        private const val FILES_RETRY_MS = 5 * 60_000L
+        /** Room to leave on the phone. */
+        private const val SPARE_BYTES = 200L * 1024 * 1024
+
+        /**
+         * Notes to sync in one request: at most 20, and not too much text, so one with a long
+         * note in it is answered before the connection gives up.
+         */
+        fun batches(notes: List<Note>): List<List<String>> {
+            val out = mutableListOf<MutableList<String>>()
+            var size = 0L
+            for (n in notes) {
+                if (out.isEmpty() || out.last().size >= 20 || size + n.size > 1_000_000) {
+                    out += mutableListOf<String>()
+                    size = 0
+                }
+                out.last() += n.id
+                size += n.size
+            }
+            return out
+        }
+
+        /** A file added to a note, even one ending in .md (which elsewhere is a note). */
+        fun isAttachment(path: String): Boolean =
+            path.substringBeforeLast('/', "").split('/').any { it.equals("_attachments", true) || it.equals("_resources", true) }
+
         /** A Yjs document with nothing in it. */
         val EMPTY_STATE = byteArrayOf(0, 0)
         private val random = SecureRandom()

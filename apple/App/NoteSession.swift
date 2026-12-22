@@ -39,7 +39,7 @@ final class NoteSession {
         self.id = id
         self.repo = repo
         self.nav = nav
-        controller = EditorPool.take(api: repo.api)
+        controller = EditorPool.take(repo: repo)
         // What the page saves goes to the device's copy even after the note is left: its last
         // changes arrive just after (the page hands them over as it closes).
         let r = repo
@@ -225,34 +225,31 @@ final class NoteSession {
         }
         if let target = repo.notes.values.first(where: { $0.spaceId == note.spaceId && ($0.path.caseInsensitiveCompare(path) == .orderedSame || $0.path.caseInsensitiveCompare(path + ".md") == .orderedSame) }) {
             nav.open(note: target.id, in: repo)
-        } else if path.lowercased().hasSuffix(".md") {
+        } else if path.lowercased().hasSuffix(".md") && !Names.isAttachment(path) {
             repo.toast("That link points to a note that isn't here.")
         } else {
             openAttachment(note.spaceId, path)
         }
     }
 
-    /// A file from a note (a PDF, say): fetched with the session, then shown with Quick Look.
+    /// A file from a note (a PDF, say): the copy on the device, or fetched now, shown with Quick Look.
     func openAttachment(_ space: Int64, _ path: String) {
-        let decoded = path.removingPercentEncoding ?? path
-        let name = decoded.split(separator: "/").last.map(String.init) ?? "file"
-        let encoded = decoded.split(separator: "/").map { String($0).addingPercentEncoding(withAllowedCharacters: .urlPathAllowed.subtracting(CharacterSet(charactersIn: "/?#"))) ?? String($0) }.joined(separator: "/")
+        let name = path.split(separator: "/").last.map(String.init) ?? "file"
         busy = "Opening \(name)…"
         Task {
             defer { busy = nil }
             do {
-                let (data, res) = try await repo.api.file(spaceId: space, encodedPath: encoded)
-                guard (200..<300).contains(res.statusCode) else {
-                    repo.toast(res.statusCode == 404 ? "That file isn't there any more." : "That file couldn't be opened.")
-                    return
-                }
+                let kept = try await repo.openFile(space, path)
+                // Quick Look shows (and shares) it under its own name.
                 let dir = FileManager.default.temporaryDirectory.appendingPathComponent("open-\(UUID().uuidString)", isDirectory: true)
                 try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
                 let file = dir.appendingPathComponent(name)
-                try data.write(to: file)
+                try FileManager.default.copyItem(at: kept.url, to: file)
                 preview = file
+            } catch let e as APIError where e.status == 0 {
+                repo.toast("That file isn't on this \(AppInfo.platformName) yet, and your server can't be reached.")
             } catch {
-                repo.toast("Opening files needs a connection to your server.")
+                repo.toast((error as? APIError)?.status == 404 ? "That file isn't there any more." : "That file couldn't be opened.")
             }
         }
     }

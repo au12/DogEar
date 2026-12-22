@@ -1,5 +1,6 @@
 import { findMath, insideRanges, mergeRanges, texToPlain } from '../../shared/math.js';
 import path from 'node:path';
+import { isAssetDirName } from './fsutil.js';
 
 /** Front matter at the very start of a note: `---` … `---` (or `...`). */
 export function splitFrontMatter(text: string): { fm: string | null; bodyStart: number } {
@@ -327,6 +328,40 @@ export function linkTargets(text: string, notePath: string): { wiki: string[]; p
     }
   }
   return { wiki: [...wiki].slice(0, 500), paths: [...paths].slice(0, 500) };
+}
+
+const HTML_TAG_RE = /<(?:img|a|source|video|audio|embed|object)\s[^<>]*/gi;
+const HTML_URL_RE = /\s(?:src|href|data|poster)[ \t]*=[ \t]*(?:"([^"]*)"|'([^']*)'|([^\s"']+))/gi;
+const LINK_DEF_RE = /^ {0,3}\[[^[\]\n]+\]:[ \t]*(<[^<>\n]*>|[^\s<]\S*)/gm;
+const FILE_ADDRESS_RE = /\/api\/files\/(\d{1,12})\/([^\s"'<>)\]]+)/g;
+
+/**
+ * Every file a note points at, for the apps to keep for offline: Markdown links and pictures,
+ * link definitions, HTML (`<img src>`, which Joplin writes for resized pictures) and addresses on
+ * this server. Wider than linkTargets on purpose, and says nothing about access: the caller
+ * checks that with fileAccess, and that the file exists.
+ */
+export function fileTargets(text: string, spaceId: number, notePath: string): Array<{ spaceId: number; path: string }> {
+  const out = new Map<string, { spaceId: number; path: string }>();
+  const add = (space: number, p: string) => {
+    // A linked note is synced as a note; a Markdown file that was attached is a file.
+    if (/\.md$/i.test(p) && !p.split('/').slice(0, -1).some(isAssetDirName)) return;
+    out.set(`${space}/${p}`, { spaceId: space, path: p });
+  };
+  const relative = (url: string) => {
+    const p = resolveRelative(notePath, url);
+    if (p) add(spaceId, p);
+  };
+  for (const l of findLinks(text)) if (l.kind === 'md') relative(l.target);
+  for (const m of text.matchAll(LINK_DEF_RE)) relative(m[1].startsWith('<') ? m[1].slice(1, -1) : m[1]);
+  for (const tag of text.matchAll(HTML_TAG_RE)) {
+    for (const m of tag[0].matchAll(HTML_URL_RE)) relative((m[1] ?? m[2] ?? m[3]).replace(/&amp;/g, '&'));
+  }
+  for (const m of text.matchAll(FILE_ADDRESS_RE)) {
+    const p = path.posix.normalize(safeDecode(splitUrlSuffix(m[2]).pathPart));
+    if (p !== '.' && !p.startsWith('..') && !p.startsWith('/')) add(Number(m[1]), p);
+  }
+  return [...out.values()];
 }
 
 /** How much of a note makeExcerpt reads to find its couple of lines. */

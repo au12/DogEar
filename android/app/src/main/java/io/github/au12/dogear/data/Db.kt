@@ -76,6 +76,14 @@ class Db(context: Context) : SQLiteOpenHelper(context, "dogear.db", null, 1) {
         buildMap { while (c.moveToNext()) put(c.getString(0), c.getString(1)) }
     }
 
+    /** Whether a note's text is really here: its record and its file. Reads the folder once for many notes. */
+    fun keptStates(): (String) -> Boolean {
+        val names = docsDir.list()?.toHashSet() ?: hashSetOf()
+        return { id -> "${safe(id)}.y" in names }
+    }
+
+    fun docsBytes(): Long = docsDir.listFiles()?.sumOf { it.length() } ?: 0
+
     fun state(id: String): ByteArray? = stateFile(id).takeIf { it.exists() }?.readBytes()
 
     fun pending(id: String): List<ByteArray> {

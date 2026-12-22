@@ -59,6 +59,7 @@ public final class API: @unchecked Sendable {
     /// Called when the server says the session is over.
     public var onSignedOut: (@Sendable () -> Void)?
     public let session: URLSession
+    private let files: URLSession
 
     public static let json: JSONDecoder = JSONDecoder()
 
@@ -77,6 +78,9 @@ public final class API: @unchecked Sendable {
         config.waitsForConnectivity = false
         #endif
         session = URLSession(configuration: config)
+        // A big file over a slow connection takes as long as it takes.
+        config.timeoutIntervalForResource = 6 * 60 * 60
+        files = URLSession(configuration: config)
     }
 
     public func url(_ path: String) throws -> URL {
@@ -237,21 +241,29 @@ public final class API: @unchecked Sendable {
         }
     }
 
-    /// A file from a note (a picture), with the server's caching tag. `encodedPath` is URL-encoded.
-    public func file(spaceId: Int64, encodedPath: String, etag: String? = nil) async throws -> (Data, HTTPURLResponse) {
-        var req = try request("GET", "/api/files/\(spaceId)/\(encodedPath)")
+    /// Every picture and file in the notes on this account. 404 from a server older than 1.5.2.
+    public func offlineFiles() async throws -> [OfflineFile] {
+        try await get("/api/offline-files", as: OfflineFiles.self).files
+    }
+
+    /// Fetches a file from a note, by its path in the space (not URL-encoded), into a temporary
+    /// file that's the caller's to move or delete. A big one needn't fit in memory.
+    public func file(spaceId: Int64, path: String) async throws -> (URL, HTTPURLResponse) {
+        var req = try request("GET", "/api/files/\(spaceId)/\(Names.encodePath(path))")
         req.setValue("*/*", forHTTPHeaderField: "Accept")
-        req.setValue(nil, forHTTPHeaderField: "Cache-Control")
-        if let etag { req.setValue(etag, forHTTPHeaderField: "If-None-Match") }
-        let data: Data
+        let tmp: URL
         let response: URLResponse
         do {
-            (data, response) = try await session.data(for: req)
+            (tmp, response) = try await files.download(for: req)
         } catch {
+            if Task.isCancelled { throw CancellationError() }
             throw APIError(0, "Can't reach the server")
         }
         guard let http = response as? HTTPURLResponse else { throw APIError(0, "Can't reach the server") }
-        if http.statusCode == 401 { throw APIError(401, "Please sign in", code: "signed-out") }
-        return (data, http)
+        if !(200..<300).contains(http.statusCode) {
+            try? FileManager.default.removeItem(at: tmp)
+            throw APIError(http.statusCode, "Request failed (\(http.statusCode))", code: http.statusCode == 401 ? "signed-out" : nil)
+        }
+        return (tmp, http)
     }
 }
